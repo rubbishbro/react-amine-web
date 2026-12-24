@@ -61,6 +61,7 @@ pub struct ListPostsQuery {
     #[serde(default = "default_limit")]
     pub limit: i64,
     pub category: Option<String>,
+    pub author_id: Option<i32>,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -258,10 +259,11 @@ pub async fn list_posts(
         .map(ToOwned::to_owned);
 
     let cache_key = format!(
-        "feed:{}:{}:{}",
+        "feed:{}:{}:{}:{}",
         skip,
         limit,
-        category.as_deref().unwrap_or("")
+        category.as_deref().unwrap_or(""),
+        query.author_id.unwrap_or(0)
     );
     if let Some(cached) = state.feed_cache.get(&cache_key).await {
         return Ok(Json((*cached).clone()));
@@ -288,11 +290,13 @@ pub async fn list_posts(
         LEFT JOIN public."user" u ON u.id = p.author_id
         WHERE p.is_published = TRUE
           AND ($1::text IS NULL OR p.category = $1)
+          AND ($2::int IS NULL OR p.author_id = $2)
         ORDER BY p.is_pinned DESC, p.pinned_at DESC NULLS LAST, p.created_at DESC
-        OFFSET $2 LIMIT $3
+        OFFSET $3 LIMIT $4
         "#,
     )
     .bind(category.as_deref())
+    .bind(query.author_id)
     .bind(skip)
     .bind(limit)
     .fetch_all(pool)
@@ -304,9 +308,11 @@ pub async fn list_posts(
         FROM public.post p
         WHERE p.is_published = TRUE
           AND ($1::text IS NULL OR p.category = $1)
+          AND ($2::int IS NULL OR p.author_id = $2)
         "#,
     )
     .bind(category.as_deref())
+    .bind(query.author_id)
     .fetch_one(pool)
     .await?;
 

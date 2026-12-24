@@ -1,16 +1,31 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { ApiError, updateMyProfile } from '$lib/api/client';
+	import {
+		ApiError,
+		activateAdminRole,
+		updateMyProfile,
+		uploadPublicMedia
+	} from '$lib/api/client';
 	import { auth } from '$lib/stores/auth.svelte';
 
 	let username = $state('');
 	let userSchool = $state('');
 	let userClass = $state('');
 	let bio = $state('');
+	let avatarUrl = $state('');
+	let coverUrl = $state('');
 	let syncedUserId = $state<number | null>(null);
+
+	let uploadingAvatar = $state(false);
+	let uploadingCover = $state(false);
 	let saving = $state(false);
 	let errorMsg = $state('');
 	let successMsg = $state('');
+
+	let adminOpen = $state(false);
+	let adminKey = $state('');
+	let adminPassword = $state('');
+	let adminMsg = $state('');
 
 	$effect(() => {
 		if (auth.user && syncedUserId !== auth.user.id) {
@@ -18,9 +33,32 @@
 			userSchool = auth.user.userSchool ?? '';
 			userClass = auth.user.userClass ?? '';
 			bio = auth.user.bio ?? '';
+			avatarUrl = auth.user.avatar_url ?? '';
+			coverUrl = auth.user.cover_url ?? '';
 			syncedUserId = auth.user.id;
 		}
 	});
+
+	async function handleMediaUpload(event: Event, kind: 'avatar' | 'cover') {
+		const input = event.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		if (!file) return;
+		errorMsg = '';
+		if (kind === 'avatar') uploadingAvatar = true;
+		else uploadingCover = true;
+
+		try {
+			const res = await uploadPublicMedia(file);
+			if (kind === 'avatar') avatarUrl = res.url;
+			else coverUrl = res.url;
+		} catch (err) {
+			errorMsg = err instanceof ApiError ? err.message : '图片上传失败';
+		} finally {
+			if (kind === 'avatar') uploadingAvatar = false;
+			else uploadingCover = false;
+			input.value = '';
+		}
+	}
 
 	async function handleSave(event: SubmitEvent) {
 		event.preventDefault();
@@ -28,15 +66,17 @@
 		successMsg = '';
 		saving = true;
 		try {
-			// Empty strings explicitly clear optional profile fields on the backend
 			const updated = await updateMyProfile({
 				username: username.trim(),
 				userSchool: userSchool.trim(),
 				userClass: userClass.trim(),
-				bio: bio.trim()
+				bio: bio.trim(),
+				avatar_url: avatarUrl.trim(),
+				cover_url: coverUrl.trim()
 			});
 			auth.setUser(updated);
 			successMsg = '个人资料已保存';
+			await goto(`/user/${updated.id}`);
 		} catch (err) {
 			errorMsg = err instanceof ApiError ? err.message : '保存失败';
 		} finally {
@@ -44,14 +84,31 @@
 		}
 	}
 
+	async function handleActivateAdmin() {
+		adminMsg = '';
+		if (!adminKey.trim() || !adminPassword) {
+			adminMsg = '请输入管理员密钥和当前账号密码';
+			return;
+		}
+		try {
+			const updated = await activateAdminRole(adminKey.trim(), adminPassword);
+			auth.setUser(updated);
+			adminKey = '';
+			adminPassword = '';
+			adminMsg = '已成功激活管理员权限！';
+		} catch (err) {
+			adminMsg = err instanceof ApiError ? err.message : '激活失败，请检查密钥或密码';
+		}
+	}
+
 	async function handleLogout() {
 		await auth.logout();
-		await goto('/login');
+		await goto('/');
 	}
 </script>
 
 <svelte:head>
-	<title>个人中心 | LNSY 动漫社</title>
+	<title>个人信息编辑 | E=mc² 动漫社</title>
 </svelte:head>
 
 {#if !auth.initialized}
@@ -60,49 +117,42 @@
 	</div>
 {:else if !auth.user}
 	<div class="rounded-2xl border border-slate-200 bg-white p-8 text-center space-y-3">
-		<p class="text-sm text-slate-600">请先登录后查看和编辑个人资料。</p>
+		<p class="text-sm text-slate-600">请先登录后编辑个人资料。</p>
 		<a
 			href="/login"
-			class="inline-block rounded-xl bg-pink-600 px-5 py-2 text-sm font-semibold text-white hover:bg-pink-700"
+			class="inline-block rounded-xl bg-[#FF85A1] px-5 py-2 text-sm font-bold text-white hover:bg-[#f46688]"
 		>
 			前往登录
 		</a>
 	</div>
 {:else}
 	<section class="mx-auto max-w-2xl space-y-5">
-		<div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white p-6">
+		<div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-5 shadow-xs ring-1 ring-slate-100">
 			<div>
-				<div class="flex items-center gap-2">
-					<h1 class="text-xl font-bold text-slate-900">{auth.user.username}</h1>
-					{#if auth.user.is_superuser}
-						<span class="rounded-full bg-pink-100 px-2.5 py-0.5 text-xs font-semibold text-pink-700">
-							管理员
-						</span>
-					{/if}
-					{#if auth.user.title}
-						<span class="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700">
-							{auth.user.title}
-						</span>
-					{/if}
-				</div>
-				<p class="mt-1 text-xs text-slate-500">{auth.user.email}</p>
+				<h1 class="text-xl font-extrabold text-[#4A4A4A]">个人信息编辑</h1>
+				<p class="mt-0.5 text-xs text-slate-500">{auth.user.email}</p>
 			</div>
-
-			<button
-				type="button"
-				onclick={handleLogout}
-				class="cursor-pointer rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
-			>
-				退出登录
-			</button>
+			<div class="flex gap-2">
+				<a
+					href="/user/{auth.user.id}"
+					class="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+				>
+					查看我的主页
+				</a>
+				<button
+					type="button"
+					onclick={handleLogout}
+					class="cursor-pointer rounded-xl border border-rose-200 px-3.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50"
+				>
+					退出登录
+				</button>
+			</div>
 		</div>
 
 		<form
 			onsubmit={handleSave}
-			class="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-6"
+			class="space-y-5 rounded-2xl bg-white p-6 shadow-xs ring-1 ring-slate-100"
 		>
-			<h2 class="text-base font-semibold text-slate-900">编辑资料</h2>
-
 			{#if successMsg}
 				<div class="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs text-emerald-700">
 					{successMsg}
@@ -114,55 +164,160 @@
 				</div>
 			{/if}
 
+			<!-- Avatar & Cover Upload -->
+			<div class="grid gap-4 sm:grid-cols-2">
+				<div class="flex items-center gap-3">
+					<div class="h-16 w-16 shrink-0 overflow-hidden rounded-full bg-[#FFF0F3] ring-2 ring-[#FF85A1]/30">
+						{#if avatarUrl}
+							<img src={avatarUrl} alt="头像预览" class="h-full w-full object-cover" />
+						{:else}
+							<div class="flex h-full w-full items-center justify-center text-xl font-bold text-[#FF85A1]">
+								{username.slice(0, 1).toUpperCase()}
+							</div>
+						{/if}
+					</div>
+					<div class="space-y-1 text-xs">
+						<label class="inline-block cursor-pointer rounded-lg bg-[#FFF0F3] px-3 py-1.5 font-semibold text-[#FF85A1] hover:bg-pink-100">
+							{uploadingAvatar ? '上传中...' : '上传头像'}
+							<input
+								type="file"
+								accept="image/*"
+								onchange={(e) => handleMediaUpload(e, 'avatar')}
+								disabled={uploadingAvatar}
+								class="hidden"
+							/>
+						</label>
+						{#if avatarUrl}
+							<button
+								type="button"
+								onclick={() => (avatarUrl = '')}
+								class="ml-1.5 cursor-pointer text-slate-400 hover:text-rose-500"
+							>
+								清除
+							</button>
+						{/if}
+						<p class="text-[11px] text-slate-400">自动转 WebP 压缩</p>
+					</div>
+				</div>
+
+				<div class="space-y-1.5">
+					<div
+						class="h-16 w-full overflow-hidden rounded-xl bg-gradient-to-r from-[#ff9a9e] via-[#a1c4fd] to-[#c2e9fb]"
+						style={coverUrl ? `background:url('${coverUrl}') center/cover no-repeat` : ''}
+					></div>
+					<div class="flex items-center gap-2 text-xs">
+						<label class="cursor-pointer rounded-lg bg-slate-100 px-3 py-1 font-semibold text-slate-700 hover:bg-slate-200">
+							{uploadingCover ? '上传中...' : '上传主页头图'}
+							<input
+								type="file"
+								accept="image/*"
+								onchange={(e) => handleMediaUpload(e, 'cover')}
+								disabled={uploadingCover}
+								class="hidden"
+							/>
+						</label>
+						{#if coverUrl}
+							<button
+								type="button"
+								onclick={() => (coverUrl = '')}
+								class="cursor-pointer text-slate-400 hover:text-rose-500"
+							>
+								清除头图
+							</button>
+						{/if}
+					</div>
+				</div>
+			</div>
+
 			<label class="block text-sm">
-				<span class="font-medium text-slate-700">用户名</span>
+				<span class="font-semibold text-slate-700">昵称 / 用户名</span>
 				<input
 					bind:value={username}
 					required
 					maxlength={50}
-					class="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-pink-500"
+					class="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-[#FF85A1]"
 				/>
 			</label>
 
 			<div class="grid gap-4 sm:grid-cols-2">
 				<label class="block text-sm">
-					<span class="font-medium text-slate-700">学校</span>
+					<span class="font-semibold text-slate-700">学校</span>
 					<input
 						bind:value={userSchool}
 						maxlength={200}
 						placeholder="留空保存即可清除"
-						class="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-pink-500"
+						class="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-[#FF85A1]"
 					/>
 				</label>
 
 				<label class="block text-sm">
-					<span class="font-medium text-slate-700">班级</span>
+					<span class="font-semibold text-slate-700">班级</span>
 					<input
 						bind:value={userClass}
 						maxlength={100}
 						placeholder="留空保存即可清除"
-						class="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-pink-500"
+						class="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-[#FF85A1]"
 					/>
 				</label>
 			</div>
 
 			<label class="block text-sm">
-				<span class="font-medium text-slate-700">个人简介</span>
+				<span class="font-semibold text-slate-700">个人简介（支持 Markdown）</span>
 				<textarea
 					bind:value={bio}
-					rows={3}
+					rows={4}
 					maxlength={500}
-					placeholder="介绍一下你的入坑作或社团方向～"
-					class="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-pink-500"
+					placeholder="介绍一下你自己，比如入坑作、擅长领域等，支持 Markdown 语法..."
+					class="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-[#FF85A1]"
 				></textarea>
 			</label>
+
+			<div class="rounded-xl border border-slate-100 bg-slate-50/80 p-3.5 text-xs">
+				<button
+					type="button"
+					onclick={() => (adminOpen = !adminOpen)}
+					class="cursor-pointer font-semibold text-slate-600 hover:text-[#FF85A1]"
+				>
+					管理员密钥激活 {adminOpen ? '▲' : '▼'}
+				</button>
+				{#if adminOpen}
+					<div class="mt-3 space-y-2.5">
+						<p class="text-slate-500">
+							当前身份：<strong>{auth.user.is_superuser ? '管理员' : '普通社员'}</strong>
+						</p>
+						<div class="grid gap-2 sm:grid-cols-2">
+							<input
+								bind:value={adminKey}
+								placeholder="输入管理员密钥"
+								class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs outline-none focus:border-[#FF85A1]"
+							/>
+							<input
+								type="password"
+								bind:value={adminPassword}
+								placeholder="输入当前账号密码"
+								class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs outline-none focus:border-[#FF85A1]"
+							/>
+						</div>
+						<button
+							type="button"
+							onclick={handleActivateAdmin}
+							class="cursor-pointer rounded-lg bg-slate-900 px-3.5 py-1.5 font-semibold text-white hover:bg-slate-800"
+						>
+							确认激活
+						</button>
+						{#if adminMsg}
+							<p class="text-[#FF85A1]">{adminMsg}</p>
+						{/if}
+					</div>
+				{/if}
+			</div>
 
 			<button
 				type="submit"
 				disabled={saving}
-				class="cursor-pointer rounded-xl bg-pink-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-pink-700 disabled:opacity-60"
+				class="cursor-pointer rounded-xl bg-[#FF85A1] px-6 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-[#f46688] disabled:opacity-60"
 			>
-				{saving ? '保存中...' : '保存修改'}
+				{saving ? '保存中...' : '保存并返回我的主页'}
 			</button>
 		</form>
 	</section>

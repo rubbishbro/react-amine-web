@@ -114,12 +114,22 @@
 							+ 发帖
 						</a>
 						<a
-							href="/profile"
+							href="/user/{auth.user.id}"
 							class="flex items-center gap-1.5 rounded-full bg-[#FFF0F3] px-2.5 py-1 text-xs font-bold text-[#FF85A1] transition hover:bg-pink-100"
 						>
-							<span class="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#FF85A1] text-[11px] text-white">
-								{auth.user.username.slice(0, 1).toUpperCase()}
-							</span>
+							{#if auth.user.avatar_url}
+								<img
+									src={auth.user.avatar_url}
+									alt={auth.user.username}
+									width="20"
+									height="20"
+									class="h-5 w-5 rounded-full object-cover"
+								/>
+							{:else}
+								<span class="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#FF85A1] text-[11px] text-white">
+									{auth.user.username.slice(0, 1).toUpperCase()}
+								</span>
+							{/if}
 							<span class="hidden max-w-20 truncate lg:inline">{auth.user.username}</span>
 						</a>
 					{:else}

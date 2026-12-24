@@ -10,6 +10,7 @@ use crate::{
     auth_extract::{AuthUser, UserRow},
     config::AppConfig,
     error::AppError,
+    markdown::render_safe_html,
     state::AppState,
 };
 
@@ -32,6 +33,7 @@ pub struct UserMe {
     pub avatar_url: Option<String>,
     pub cover_url: Option<String>,
     pub bio: Option<String>,
+    pub bio_html: String,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
 }
@@ -49,11 +51,18 @@ pub struct UserPublic {
     pub avatar_url: Option<String>,
     pub cover_url: Option<String>,
     pub bio: Option<String>,
+    pub bio_html: String,
     pub created_at: NaiveDateTime,
 }
 
 impl From<UserRow> for UserMe {
     fn from(u: UserRow) -> Self {
+        let bio_html = u
+            .bio
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .map(render_safe_html)
+            .unwrap_or_default();
         Self {
             id: u.id,
             email: u.email,
@@ -70,6 +79,7 @@ impl From<UserRow> for UserMe {
             avatar_url: u.avatar_url,
             cover_url: u.cover_url,
             bio: u.bio,
+            bio_html,
             created_at: u.created_at,
             updated_at: u.updated_at,
         }
@@ -78,6 +88,12 @@ impl From<UserRow> for UserMe {
 
 impl From<UserRow> for UserPublic {
     fn from(u: UserRow) -> Self {
+        let bio_html = u
+            .bio
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .map(render_safe_html)
+            .unwrap_or_default();
         Self {
             id: u.id,
             username: u.username,
@@ -88,6 +104,7 @@ impl From<UserRow> for UserPublic {
             avatar_url: u.avatar_url,
             cover_url: u.cover_url,
             bio: u.bio,
+            bio_html,
             created_at: u.created_at,
         }
     }

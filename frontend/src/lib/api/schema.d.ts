@@ -1335,6 +1335,7 @@ export interface components {
             /** Format: int32 */
             ban_count: number;
             bio?: string | null;
+            bio_html: string;
             cover_url?: string | null;
             /** Format: date-time */
             created_at: string;
@@ -1357,6 +1358,7 @@ export interface components {
         UserPublic: {
             avatar_url?: string | null;
             bio?: string | null;
+            bio_html: string;
             cover_url?: string | null;
             /** Format: date-time */
             created_at: string;
@@ -2659,6 +2661,7 @@ export interface operations {
                 skip?: number;
                 limit?: number;
                 category?: string | null;
+                author_id?: number | null;
             };
             header?: never;
             path?: never;

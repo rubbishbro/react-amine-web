@@ -1650,6 +1650,18 @@
                 "null"
               ]
             }
+          },
+          {
+            "name": "author_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32"
+            }
           }
         ],
         "responses": {
@@ -3774,6 +3786,7 @@
           "is_banned",
           "mute_count",
           "ban_count",
+          "bio_html",
           "created_at",
           "updated_at"
         ],
@@ -3793,6 +3806,9 @@
               "string",
               "null"
             ]
+          },
+          "bio_html": {
+            "type": "string"
           },
           "cover_url": {
             "type": [
@@ -3860,6 +3876,7 @@
           "id",
           "username",
           "is_superuser",
+          "bio_html",
           "created_at"
         ],
         "properties": {
@@ -3874,6 +3891,9 @@
               "string",
               "null"
             ]
+          },
+          "bio_html": {
+            "type": "string"
           },
           "cover_url": {
             "type": [

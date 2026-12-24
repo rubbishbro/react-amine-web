@@ -223,9 +223,15 @@
 		<article class="rounded-2xl border border-slate-200/80 bg-white p-6 md:p-8">
 			<div class="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
 				<div class="flex flex-wrap items-center gap-2">
-					<a href="/" class="text-pink-600 hover:underline">← 返回列表</a>
+					<a href="/" class="text-[#FF85A1] font-semibold hover:underline">← 返回列表</a>
 					<span>·</span>
-					<span class="font-medium text-slate-700">{post.author?.username ?? '匿名社员'}</span>
+					{#if post.author}
+						<a href="/user/{post.author.id}" class="font-semibold text-slate-700 hover:text-[#FF85A1]">
+							{post.author.username}
+						</a>
+					{:else}
+						<span class="font-semibold text-slate-700">匿名社员</span>
+					{/if}
 					<span>·</span>
 					<span>浏览 {post.views}</span>
 				</div>

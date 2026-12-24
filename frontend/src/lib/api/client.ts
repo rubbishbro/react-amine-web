@@ -190,13 +190,14 @@ export async function apiJson<T>(
 // --- Posts & Markdown ---
 
 export function fetchPosts(
-	params: { skip?: number; limit?: number; category?: string } = {},
+	params: { skip?: number; limit?: number; category?: string; author_id?: number } = {},
 	customFetch: typeof fetch = fetch
 ): Promise<PostPage> {
 	const qs = new URLSearchParams();
 	if (params.skip) qs.set('skip', String(params.skip));
 	if (params.limit) qs.set('limit', String(params.limit));
 	if (params.category) qs.set('category', params.category);
+	if (params.author_id) qs.set('author_id', String(params.author_id));
 	const suffix = qs.toString() ? `?${qs.toString()}` : '';
 	return apiJson<PostPage>(`/api/v1/posts${suffix}`, {}, customFetch);
 }
@@ -409,6 +410,17 @@ export function unblockUser(id: number): Promise<{ success: boolean }> {
 
 export function fetchMyBlockedUsers(): Promise<UserPublic[]> {
 	return apiJson<UserPublic[]>('/api/v1/users/me/blocked');
+}
+
+export function fetchUserFollowing(id: number): Promise<UserPublic[]> {
+	return apiJson<UserPublic[]>(`/api/v1/users/${id}/following`);
+}
+
+export function activateAdminRole(secretKey: string, currentPassword: string): Promise<UserMe> {
+	return apiJson<UserMe>('/api/v1/admin/activate', {
+		method: 'POST',
+		body: JSON.stringify({ secret_key: secretKey, current_password: currentPassword })
+	});
 }
 
 // --- Notifications & Announcements ---
