@@ -39,8 +39,7 @@
 	]);
 	let input = $state('');
 	let sending = $state(false);
-	let configured = $state(false);
-	let mascotName = $state('');
+	let configured = $state(true);
 	let infoRevision = 0;
 
 	async function refreshInfo() {
@@ -49,16 +48,10 @@
 			const info = await fetchMascotInfo();
 			if (revision !== infoRevision) return;
 			configured = info.configured;
-			mascotName = info.name;
 		} catch {
-			if (revision === infoRevision) configured = false;
+			// keep current state on transient network error
 		}
 	}
-
-	onMount(() => {
-		window.addEventListener('mascotsettingschange', refreshInfo);
-		return () => window.removeEventListener('mascotsettingschange', refreshInfo);
-	});
 
 	$effect(() => {
 		if (chatOpen) void refreshInfo();
@@ -307,7 +300,7 @@
 						</span>
 						<div class="leading-tight">
 							<div class="flex items-center gap-1.5 text-xs font-extrabold">
-								<span class="max-w-40 truncate">{mascotName ? mascotName + ' · ' : ''}{activeChar.name}</span>
+								<span class="max-w-40 truncate">{activeChar.name}</span>
 								<span class="rounded-full bg-white/22 px-1.5 py-0.2 text-[10px] font-semibold">
 									{MOOD_LABEL[currentMood]}
 								</span>

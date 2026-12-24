@@ -447,8 +447,8 @@ pub async fn mascot_chat(
     }
 
     let system_prompt = format!(
-        "{}\n本站的站娘昵称为「{}」。\n\n【Live2D 动作控制协议】请在每次回复的最开头严格输出情绪与动作标签：[mood:ENUM][motion:GROUP]，随后直接输出自然简短的中文回复（1-3句），不要解释标签。\n可选 mood：normal, happy, angry, shy, sad, surprised, smug, sleep。\n可选 motion：Idle, Tap, Tap_Head, Tap_Body, Special, Battle_Skill。",
-        spec.persona_prompt, settings.name
+        "{}\n\n【Live2D 动作控制协议】请在每次回复的最开头严格输出情绪与动作标签：[mood:ENUM][motion:GROUP]，随后直接输出自然简短的中文回复（1-3句），不要解释标签。\n可选 mood：normal, happy, angry, shy, sad, surprised, smug, sleep。\n可选 motion：Idle, Tap, Tap_Head, Tap_Body, Special, Battle_Skill。",
+        spec.persona_prompt
     );
 
     let mut messages = vec![serde_json::json!({
