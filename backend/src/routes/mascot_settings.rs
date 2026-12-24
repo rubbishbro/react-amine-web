@@ -1,3 +1,5 @@
+mod endpoint;
+
 use axum::{Json, extract::State};
 use ring::{aead, hkdf};
 use serde::{Deserialize, Serialize};
@@ -40,6 +42,7 @@ pub struct MascotSettingsView {
     pub max_tokens: i32,
     pub enabled: bool,
     pub has_key: bool,
+    pub configured: bool,
     pub overridden: bool,
     pub allowed_base_urls: Vec<String>,
 }
@@ -150,7 +153,11 @@ impl Settings {
     }
 
     pub(super) fn configured(&self, cfg: &AppConfig) -> bool {
-        self.enabled && self.has_key(cfg) && allowed_urls(cfg).contains(&self.base_url)
+        self.enabled && self.has_key(cfg) && endpoint::custom_url(cfg, &self.base_url).is_ok()
+    }
+
+    pub(super) async fn client(&self, state: &AppState) -> Result<reqwest::Client, AppError> {
+        endpoint::client(state, &self.base_url).await
     }
 
     fn has_key(&self, cfg: &AppConfig) -> bool {
@@ -159,7 +166,7 @@ impl Settings {
     }
 
     pub(super) fn key(&self, cfg: &AppConfig) -> Result<String, AppError> {
-        if !allowed_urls(cfg).contains(&self.base_url) || !self.has_key(cfg) {
+        if !self.has_key(cfg) || endpoint::custom_url(cfg, &self.base_url).is_err() {
             return Err(AppError::ServiceUnavailable(
                 "请检查站娘服务地址和密钥".into(),
             ));
@@ -184,6 +191,7 @@ impl Settings {
     fn view(self, cfg: &AppConfig, overridden: bool) -> MascotSettingsView {
         MascotSettingsView {
             has_key: self.has_key(cfg),
+            configured: self.configured(cfg),
             base_url: self.base_url,
             model: self.model,
             name: self.name,
@@ -195,10 +203,13 @@ impl Settings {
     }
 
     fn update(self, cfg: &AppConfig, req: MascotSettingsRequest) -> Result<Self, AppError> {
-        let base_url = req.base_url.trim().trim_end_matches('/').to_owned();
-        if !allowed_urls(cfg).contains(&base_url) {
-            return Err(AppError::BadRequest("请选择服务器允许的 API 地址".into()));
-        }
+        let raw = req.base_url.trim().trim_end_matches('/');
+        let base_url = raw
+            .strip_suffix("/chat/completions")
+            .unwrap_or(raw)
+            .trim_end_matches('/')
+            .to_owned();
+        endpoint::custom_url(cfg, &base_url)?;
         let name = req.name.trim().to_owned();
         let model = req.model.trim().to_owned();
         if !(1..=32).contains(&name.chars().count())
@@ -272,6 +283,9 @@ pub async fn save_mascot_settings(
     if next.enabled {
         next.key(&state.config)?;
     }
+    if let Some(url) = endpoint::custom_url(&state.config, &next.base_url)? {
+        endpoint::addresses(&url).await?;
+    }
     sqlx::query(
         "INSERT INTO public.mascot_settings (base_url,model,name,max_tokens,enabled,encrypted_key,updated_by)
          VALUES ($1,$2,$3,$4,$5,$6,$7)
@@ -324,6 +338,41 @@ pub async fn test_mascot_settings(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn custom_settings_normalize_full_urls_and_bind_keys_to_one_endpoint() {
+        let mut cfg = AppConfig::from_env();
+        cfg.mascot_config_key = Some("ab".repeat(32));
+        cfg.llm_base_url = PROVIDERS[0].into();
+        cfg.llm_api_key = "default-only".into();
+        let request = |base: &str, key: Option<&str>| MascotSettingsRequest {
+            base_url: base.into(),
+            model: "custom/model".into(),
+            name: "小星".into(),
+            enabled: true,
+            max_tokens: 128,
+            api_key: key.map(str::to_owned),
+        };
+        let base = "https://api.example.com/compatible/v1";
+        assert!(
+            Settings::defaults(&cfg)
+                .update(&cfg, request(base, None))
+                .is_err()
+        );
+        let full = format!("{base}/chat/completions/");
+        let saved = Settings::defaults(&cfg)
+            .update(&cfg, request(&full, Some("custom-only")))
+            .unwrap();
+        assert_eq!(saved.base_url, base);
+        assert!(saved.configured(&cfg));
+        let edited = saved.update(&cfg, request(base, None)).unwrap();
+        assert_eq!(edited.key(&cfg).unwrap(), "custom-only");
+        assert!(
+            edited
+                .update(&cfg, request("https://api.example.com/v2", None))
+                .is_err()
+        );
+    }
 
     #[test]
     fn saved_key_requires_server_secret_and_original_provider() {

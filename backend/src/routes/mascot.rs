@@ -139,8 +139,9 @@ pub(super) async fn complete(
         "temperature": 0.7
     });
 
-    let response = state
-        .mascot_client
+    let response = settings
+        .client(state)
+        .await?
         .post(&endpoint)
         .bearer_auth(
             settings

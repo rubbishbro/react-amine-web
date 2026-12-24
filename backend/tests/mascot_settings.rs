@@ -112,6 +112,7 @@ async fn mascot_admin_round_trip(pool: PgPool) {
 
     let saved = call(&app, "PUT", path, admin, request.clone(), 200).await;
     assert_eq!(saved["overridden"], true);
+    assert_eq!(saved["configured"], true);
     let bytes: Vec<u8> = sqlx::query_scalar("SELECT encrypted_key FROM public.mascot_settings")
         .fetch_one(&pool)
         .await
@@ -137,7 +138,14 @@ async fn mascot_admin_round_trip(pool: PgPool) {
     call(&app, "PUT", path, admin, request.clone(), 400).await;
     request["base_url"] = json!("https://unknown.example.invalid/v1");
     request["api_key"] = json!("mock-key-new");
+    call(&app, "POST", test, admin, request.clone(), 400).await;
+    request["base_url"] = json!("https://127.0.0.1/v1");
+    call(&app, "PUT", path, admin, request.clone(), 400).await;
     call(&app, "POST", test, admin, request, 400).await;
+    assert_eq!(
+        call(&app, "GET", path, admin, Value::Null, 200).await["base_url"],
+        url
+    );
     assert_eq!(
         call(&app, "DELETE", path, admin, Value::Null, 200).await,
         defaults

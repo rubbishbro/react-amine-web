@@ -3535,6 +3535,7 @@
           "max_tokens",
           "enabled",
           "has_key",
+          "configured",
           "overridden",
           "allowed_base_urls"
         ],
@@ -3547,6 +3548,9 @@
           },
           "base_url": {
             "type": "string"
+          },
+          "configured": {
+            "type": "boolean"
           },
           "enabled": {
             "type": "boolean"

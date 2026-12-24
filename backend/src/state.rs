@@ -22,6 +22,13 @@ pub struct AppState {
 }
 
 impl AppState {
+    pub(crate) fn mascot_client_builder() -> reqwest::ClientBuilder {
+        reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(8))
+            .timeout(Duration::from_secs(45))
+            .redirect(reqwest::redirect::Policy::none())
+    }
+
     pub fn new(
         config: AppConfig,
         db: Option<PgPool>,
@@ -42,10 +49,7 @@ impl AppState {
             sessions,
             dm_hub: DmHub::new(),
             http_client,
-            mascot_client: reqwest::Client::builder()
-                .connect_timeout(Duration::from_secs(8))
-                .timeout(Duration::from_secs(45))
-                .redirect(reqwest::redirect::Policy::none())
+            mascot_client: Self::mascot_client_builder()
                 .build()
                 .expect("failed to build mascot client"),
             feed_cache: Cache::builder()

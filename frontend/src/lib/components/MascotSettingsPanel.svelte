@@ -19,6 +19,7 @@
 
 	let saved = $state<MascotSettings | null>(null);
 	let baseUrl = $state('');
+	let custom = $state(false);
 	let name = $state('');
 	let model = $state('');
 	let maxTokens = $state(1024);
@@ -27,23 +28,37 @@
 	let action = $state<'load' | 'test' | 'save' | 'reset' | null>(null);
 	let error = $state('');
 	let notice = $state('');
-	let changedProvider = $derived(baseUrl !== saved?.base_url);
+	let address = $derived(normalizeAddress(baseUrl));
+	let changedProvider = $derived(address !== saved?.base_url);
 	let needsKey = $derived(changedProvider || (enabled && !saved?.has_key));
-	let online = $derived(saved?.enabled && saved?.has_key && saved.allowed_base_urls.includes(saved.base_url));
+	let online = $derived(saved?.configured ?? (saved?.enabled && saved?.has_key && saved.allowed_base_urls.includes(saved.base_url)));
 
 	onMount(() => { void run('load'); });
 
-	function selectProvider(url: string) {
-		baseUrl = url;
+	function normalizeAddress(url: string) {
+		return url.trim().replace(/\/+$/, '').replace(/\/chat\/completions$/, '').replace(/\/+$/, '');
+	}
+
+	function selectProvider(value: string) {
+		custom = value === 'custom';
+		baseUrl = custom
+			? (saved && !saved.allowed_base_urls.includes(saved.base_url) ? saved.base_url : '')
+			: value;
 		apiKey = '';
-		model = url === saved?.base_url ? saved.model : '';
+		model = baseUrl === saved?.base_url ? saved.model : '';
 		error = notice = '';
+	}
+
+	function editAddress(value: string) {
+		if (normalizeAddress(value) !== address) apiKey = '';
+		baseUrl = value;
 	}
 
 	function apply(settings: MascotSettings) {
 		saved = settings;
 		name = settings.name;
 		baseUrl = settings.base_url;
+		custom = !settings.allowed_base_urls.includes(baseUrl);
 		model = settings.model;
 		maxTokens = settings.max_tokens;
 		enabled = settings.enabled;
@@ -66,7 +81,7 @@
 			} else {
 				const input: MascotSettingsInput = {
 					name: name.trim(),
-					base_url: baseUrl,
+					base_url: address,
 					model: model.trim(),
 					max_tokens: maxTokens,
 					enabled,
@@ -115,16 +130,31 @@
 					<input type="number" min="1" max="32768" step="1" required bind:value={maxTokens} />
 				</label>
 				<label class="min-w-0 sm:col-span-2">
-					API 地址（兼容 OpenAI Chat Completions）
-					<select required value={baseUrl} onchange={(e) => selectProvider(e.currentTarget.value)}>
-						{#if !saved.allowed_base_urls.includes(baseUrl)}
-							<option value={baseUrl} disabled>原地址已停用，请选择新服务</option>
-						{/if}
+					服务商（兼容 OpenAI Chat Completions）
+					<select required value={custom ? 'custom' : baseUrl} onchange={(e) => selectProvider(e.currentTarget.value)}>
 						{#each saved.allowed_base_urls as url (url)}
-							<option value={url}>{providers[new URL(url).hostname] ?? '自定义'} · {url}</option>
+							<option value={url}>{providers[new URL(url).hostname] ?? '服务器预设'} · {url}</option>
 						{/each}
+						<option value="custom">自定义服务商</option>
 					</select>
 				</label>
+				{#if custom}
+					<div class="min-w-0 space-y-1.5 sm:col-span-2">
+						<label class="block">
+							自定义 API 地址
+							<input type="url" inputmode="url" required maxlength="2048" spellcheck="false"
+								placeholder="https://api.example.com/v1" autocomplete="off"
+								value={baseUrl} oninput={(e) => editAddress(e.currentTarget.value)}
+								aria-describedby="mascot-url-hint" />
+						</label>
+						<p id="mascot-url-hint" class="text-xs leading-5 text-slate-500">
+							填写公网 HTTPS 基础地址，或粘贴以 /chat/completions 结尾的完整接口地址。密钥请单独填写。
+						</p>
+						{#if typeof saved.configured !== 'boolean'}
+							<p class="text-xs text-amber-700">当前后端版本尚不支持自定义服务商，请更新并重启后端。</p>
+						{/if}
+					</div>
+				{/if}
 				<label>
 					模型 ID
 					<input required maxlength="128" bind:value={model} placeholder="填写服务商提供的模型 ID" />

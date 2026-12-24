@@ -1288,6 +1288,7 @@ export interface components {
         MascotSettingsView: {
             allowed_base_urls: string[];
             base_url: string;
+            configured: boolean;
             enabled: boolean;
             has_key: boolean;
             /** Format: int32 */
