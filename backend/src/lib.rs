@@ -8,6 +8,7 @@ pub mod routes;
 pub mod security;
 pub mod session_store;
 pub mod state;
+pub mod ws_hub;
 
 use axum::{
     Router,

@@ -16,6 +16,13 @@ export type UserMe = components['schemas']['UserMe'];
 export type UserPublic = components['schemas']['UserPublic'];
 export type ProfileUpdateRequest = components['schemas']['ProfileUpdateRequest'];
 export type EmailCodeSendResponse = components['schemas']['EmailCodeSendResponse'];
+export type RelationStatus = components['schemas']['RelationStatus'];
+export type UserRelationStats = components['schemas']['UserRelationStats'];
+export type NotificationOut = components['schemas']['NotificationOut'];
+export type AnnouncementOut = components['schemas']['AnnouncementOut'];
+export type DmMessageOut = components['schemas']['DmMessageOut'];
+export type DmThreadSummary = components['schemas']['DmThreadSummary'];
+export type WsTicketResponse = components['schemas']['WsTicketResponse'];
 
 const CSRF_COOKIE = 'aw_csrf_token';
 const REFRESH_LOCK_KEY = 'aw-refresh-lock';
@@ -283,7 +290,7 @@ export function fetchAnimeCalendar(customFetch: typeof fetch = fetch): Promise<A
 	return apiJson<AnimeWeekday[]>('/api/v1/anime/calendar', {}, customFetch);
 }
 
-// --- Auth & Users ---
+// --- Auth, Users & Relations ---
 
 export function loginWithPassword(identifier: string, password: string): Promise<UserMe> {
 	return apiJson<UserMe>(
@@ -358,4 +365,86 @@ export function updateMyProfile(payload: ProfileUpdateRequest): Promise<UserMe> 
 		method: 'PATCH',
 		body: JSON.stringify(payload)
 	});
+}
+
+export function fetchPublicUser(id: number, customFetch: typeof fetch = fetch): Promise<UserPublic> {
+	return apiJson<UserPublic>(`/api/v1/users/${id}`, {}, customFetch);
+}
+
+export function fetchUserStats(
+	id: number,
+	customFetch: typeof fetch = fetch
+): Promise<UserRelationStats> {
+	return apiJson<UserRelationStats>(`/api/v1/users/${id}/stats`, {}, customFetch);
+}
+
+export function fetchRelationStatus(id: number): Promise<RelationStatus> {
+	return apiJson<RelationStatus>(`/api/v1/users/${id}/relation`, {}, fetch, false);
+}
+
+export function followUser(id: number): Promise<{ success: boolean }> {
+	return apiJson<{ success: boolean }>(`/api/v1/users/${id}/follow`, { method: 'POST' });
+}
+
+export function unfollowUser(id: number): Promise<{ success: boolean }> {
+	return apiJson<{ success: boolean }>(`/api/v1/users/${id}/follow`, { method: 'DELETE' });
+}
+
+export function blockUser(id: number): Promise<{ success: boolean }> {
+	return apiJson<{ success: boolean }>(`/api/v1/users/${id}/block`, { method: 'POST' });
+}
+
+export function unblockUser(id: number): Promise<{ success: boolean }> {
+	return apiJson<{ success: boolean }>(`/api/v1/users/${id}/block`, { method: 'DELETE' });
+}
+
+export function fetchMyBlockedUsers(): Promise<UserPublic[]> {
+	return apiJson<UserPublic[]>('/api/v1/users/me/blocked');
+}
+
+// --- Notifications & Announcements ---
+
+export function fetchNotifications(): Promise<NotificationOut[]> {
+	return apiJson<NotificationOut[]>('/api/v1/notifications');
+}
+
+export function fetchAnnouncements(): Promise<AnnouncementOut[]> {
+	return apiJson<AnnouncementOut[]>('/api/v1/notifications/announcements');
+}
+
+export function markNotificationRead(id: number): Promise<NotificationOut> {
+	return apiJson<NotificationOut>(`/api/v1/notifications/${id}/read`, { method: 'PATCH' });
+}
+
+export function markAllNotificationsRead(): Promise<{ marked: number }> {
+	return apiJson<{ marked: number }>('/api/v1/notifications/read-all', { method: 'POST' });
+}
+
+export function clearReadNotifications(): Promise<{ deleted: number }> {
+	return apiJson<{ deleted: number }>('/api/v1/notifications/clear-read', { method: 'DELETE' });
+}
+
+// --- Direct Messages ---
+
+export function fetchDmThreads(): Promise<DmThreadSummary[]> {
+	return apiJson<DmThreadSummary[]>('/api/v1/dm/threads');
+}
+
+export function fetchDmThread(otherId: number): Promise<DmMessageOut[]> {
+	return apiJson<DmMessageOut[]>(`/api/v1/dm/thread/${otherId}`);
+}
+
+export function sendDmMessage(receiverId: number, content: string): Promise<DmMessageOut> {
+	return apiJson<DmMessageOut>('/api/v1/dm/send', {
+		method: 'POST',
+		body: JSON.stringify({ receiver_id: receiverId, content })
+	});
+}
+
+export function recallDmMessage(messageId: number): Promise<DmMessageOut> {
+	return apiJson<DmMessageOut>(`/api/v1/dm/${messageId}/recall`, { method: 'POST' });
+}
+
+export function issueDmWsTicket(): Promise<WsTicketResponse> {
+	return apiJson<WsTicketResponse>('/api/v1/dm/ws-ticket', { method: 'POST' });
 }

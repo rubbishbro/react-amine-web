@@ -2,6 +2,7 @@ use crate::config::AppConfig;
 use crate::routes::anime::AnimeWeekday;
 use crate::routes::posts::PostPage;
 use crate::session_store::SessionStore;
+use crate::ws_hub::DmHub;
 use moka::future::Cache;
 use redis::aio::ConnectionManager;
 use sqlx::PgPool;
@@ -13,6 +14,7 @@ pub struct AppState {
     pub config: Arc<AppConfig>,
     pub db: Option<PgPool>,
     pub sessions: SessionStore,
+    pub dm_hub: DmHub,
     pub http_client: reqwest::Client,
     pub feed_cache: Cache<String, Arc<PostPage>>,
     pub anime_calendar_cache: Cache<String, Arc<Vec<AnimeWeekday>>>,
@@ -36,6 +38,7 @@ impl AppState {
             config: Arc::new(config),
             db,
             sessions,
+            dm_hub: DmHub::new(),
             http_client,
             feed_cache: Cache::builder()
                 .max_capacity(256)

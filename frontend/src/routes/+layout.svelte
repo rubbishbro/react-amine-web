@@ -62,6 +62,18 @@
 
 				{#if auth.user}
 					<a
+						href="/messages"
+						class="rounded-lg px-2 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+					>
+						私信
+					</a>
+					<a
+						href="/notifications"
+						class="rounded-lg px-2 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+					>
+						通知
+					</a>
+					<a
 						href="/editor"
 						class="rounded-full bg-pink-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-pink-700"
 					>

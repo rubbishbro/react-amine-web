@@ -1,15 +1,18 @@
 pub mod anime;
 pub mod auth;
 pub mod comments;
+pub mod dm;
 pub mod health;
 pub mod interact;
+pub mod notifications;
 pub mod posts;
+pub mod relations;
 pub mod search;
 pub mod users;
 
 use axum::{
     Router,
-    routing::{get, post},
+    routing::{delete, get, patch, post, put},
 };
 
 use crate::state::AppState;
@@ -24,10 +27,26 @@ pub fn api_v1_router() -> Router<AppState> {
         .route("/auth/email-code/send", post(auth::send_email_code))
         .route("/auth/register-email", post(auth::register_by_email))
         .route("/auth/password-reset", post(auth::reset_password))
-        // Users
+        // Users & Relations (static routes before /{id})
         .route("/users/me", get(users::get_me).patch(users::update_me))
+        .route("/users/me/blocked", get(relations::get_my_blocked))
         .route("/users/username/{username}", get(users::get_by_username))
         .route("/users/{id}", get(users::get_by_id))
+        .route(
+            "/users/{user_id}/follow",
+            post(relations::follow_user).delete(relations::unfollow_user),
+        )
+        .route(
+            "/users/{user_id}/block",
+            post(relations::block_user).delete(relations::unblock_user),
+        )
+        .route("/users/{user_id}/followers", get(relations::get_followers))
+        .route("/users/{user_id}/following", get(relations::get_following))
+        .route(
+            "/users/{user_id}/relation",
+            get(relations::get_relation_status),
+        )
+        .route("/users/{user_id}/stats", get(relations::get_user_stats))
         // Posts
         .route("/posts", get(posts::list_posts).post(posts::create_post))
         .route("/posts/", get(posts::list_posts).post(posts::create_post))
@@ -55,7 +74,7 @@ pub fn api_v1_router() -> Router<AppState> {
         )
         .route(
             "/comments/{comment_id}",
-            axum::routing::put(comments::update_comment).delete(comments::delete_comment),
+            put(comments::update_comment).delete(comments::delete_comment),
         )
         .route(
             "/comments/{comment_id}/replies",
@@ -79,6 +98,43 @@ pub fn api_v1_router() -> Router<AppState> {
             get(interact::get_my_post_status),
         )
         .route("/interact/me/status", get(interact::get_my_status))
+        // Notifications & Announcements
+        .route("/notifications", get(notifications::list_notifications))
+        .route("/notifications/", get(notifications::list_notifications))
+        .route(
+            "/notifications/unread-count",
+            get(notifications::unread_count),
+        )
+        .route(
+            "/notifications/read-all",
+            post(notifications::mark_all_read),
+        )
+        .route(
+            "/notifications/clear-read",
+            delete(notifications::clear_read),
+        )
+        .route(
+            "/notifications/announcements",
+            get(notifications::list_announcements).post(notifications::create_announcement),
+        )
+        .route(
+            "/notifications/announcements/{announcement_id}",
+            delete(notifications::delete_announcement),
+        )
+        .route(
+            "/notifications/{notification_id}/read",
+            patch(notifications::mark_read),
+        )
+        // Direct Messages & WebSocket
+        .route("/dm/threads", get(dm::list_threads))
+        .route("/dm/thread/{other_id}", get(dm::get_thread))
+        .route("/dm/thread/{other_id}/read", post(dm::mark_thread_read))
+        .route("/dm/send", post(dm::send_message))
+        .route("/dm/{message_id}/recall", post(dm::recall_message))
+        .route("/dm/{message_id}", delete(dm::delete_message))
+        .route("/dm/unread-count", get(dm::unread_count))
+        .route("/dm/ws-ticket", post(dm::issue_ws_ticket))
+        .route("/dm/ws/{user_id}", get(dm::ws_handler))
         // Search
         .route("/search/posts", get(search::search_posts))
         .route("/search/users", get(search::search_users))

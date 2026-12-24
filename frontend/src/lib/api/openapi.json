@@ -506,6 +506,248 @@
         }
       }
     },
+    "/api/v1/dm/send": {
+      "post": {
+        "tags": [
+          "dm"
+        ],
+        "operationId": "send_message",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendMessageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Message sent and pushed via WebSocket",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DmMessageOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dm/thread/{other_id}": {
+      "get": {
+        "tags": [
+          "dm"
+        ],
+        "operationId": "get_thread",
+        "parameters": [
+          {
+            "name": "other_id",
+            "in": "path",
+            "description": "Peer user ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "skip",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Messages in thread (auto-marks incoming as read)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DmMessageOut"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dm/thread/{other_id}/read": {
+      "post": {
+        "tags": [
+          "dm"
+        ],
+        "operationId": "mark_thread_read",
+        "parameters": [
+          {
+            "name": "other_id",
+            "in": "path",
+            "description": "Peer user ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Marked incoming messages read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarkedReadResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dm/threads": {
+      "get": {
+        "tags": [
+          "dm"
+        ],
+        "operationId": "list_threads",
+        "responses": {
+          "200": {
+            "description": "Direct message conversation threads",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DmThreadSummary"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dm/unread-count": {
+      "get": {
+        "tags": [
+          "dm"
+        ],
+        "operationId": "unread_count",
+        "responses": {
+          "200": {
+            "description": "Unread DM count",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnreadCountResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dm/ws-ticket": {
+      "post": {
+        "tags": [
+          "dm"
+        ],
+        "operationId": "issue_ws_ticket",
+        "responses": {
+          "200": {
+            "description": "60s single-use WebSocket ticket",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WsTicketResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dm/{message_id}": {
+      "delete": {
+        "tags": [
+          "dm"
+        ],
+        "operationId": "delete_message",
+        "parameters": [
+          {
+            "name": "message_id",
+            "in": "path",
+            "description": "Message ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Message deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedMessageResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dm/{message_id}/recall": {
+      "post": {
+        "tags": [
+          "dm"
+        ],
+        "operationId": "recall_message",
+        "parameters": [
+          {
+            "name": "message_id",
+            "in": "path",
+            "description": "Message ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Message recalled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DmMessageOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/health": {
       "get": {
         "tags": [
@@ -641,6 +883,255 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PostInteractionStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "operationId": "list_notifications",
+        "parameters": [
+          {
+            "name": "skip",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "unread_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "User notifications",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NotificationOut"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/announcements": {
+      "get": {
+        "tags": [
+          "announcements"
+        ],
+        "operationId": "list_announcements",
+        "parameters": [
+          {
+            "name": "skip",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "System announcements",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AnnouncementOut"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "announcements"
+        ],
+        "operationId": "create_announcement",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnnouncementCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Announcement published",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnouncementOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Admin required"
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/announcements/{announcement_id}": {
+      "delete": {
+        "tags": [
+          "announcements"
+        ],
+        "operationId": "delete_announcement",
+        "parameters": [
+          {
+            "name": "announcement_id",
+            "in": "path",
+            "description": "Announcement ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Announcement deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/clear-read": {
+      "delete": {
+        "tags": [
+          "notifications"
+        ],
+        "operationId": "clear_read",
+        "responses": {
+          "200": {
+            "description": "Deleted read notifications",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedCountResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/read-all": {
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "operationId": "mark_all_read",
+        "responses": {
+          "200": {
+            "description": "Marked all read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarkedCountResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/unread-count": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "operationId": "unread_count",
+        "responses": {
+          "200": {
+            "description": "Unread notification count",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnreadCountResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/{notification_id}/read": {
+      "patch": {
+        "tags": [
+          "notifications"
+        ],
+        "operationId": "mark_read",
+        "parameters": [
+          {
+            "name": "notification_id",
+            "in": "path",
+            "description": "Notification ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Marked notification read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationOut"
                 }
               }
             }
@@ -1152,6 +1643,29 @@
         }
       }
     },
+    "/api/v1/users/me/blocked": {
+      "get": {
+        "tags": [
+          "relations"
+        ],
+        "operationId": "get_my_blocked",
+        "responses": {
+          "200": {
+            "description": "Current user's blocked users",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserPublic"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/users/username/{username}": {
       "get": {
         "tags": [
@@ -1217,6 +1731,315 @@
           },
           "404": {
             "description": "User not found"
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}/block": {
+      "post": {
+        "tags": [
+          "relations"
+        ],
+        "operationId": "block_user",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "description": "Target user ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Blocked user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelationActionResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already blocked"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "relations"
+        ],
+        "operationId": "unblock_user",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "description": "Target user ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Unblocked user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelationActionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not blocked"
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}/follow": {
+      "post": {
+        "tags": [
+          "relations"
+        ],
+        "operationId": "follow_user",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "description": "Target user ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Followed user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelationActionResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Blocked"
+          },
+          "409": {
+            "description": "Already following"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "relations"
+        ],
+        "operationId": "unfollow_user",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "description": "Target user ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Unfollowed user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelationActionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not following"
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}/followers": {
+      "get": {
+        "tags": [
+          "relations"
+        ],
+        "operationId": "get_followers",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "description": "User ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "skip",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Followers list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserPublic"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}/following": {
+      "get": {
+        "tags": [
+          "relations"
+        ],
+        "operationId": "get_following",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "description": "User ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "skip",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Following list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserPublic"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}/relation": {
+      "get": {
+        "tags": [
+          "relations"
+        ],
+        "operationId": "get_relation_status",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "description": "Target user ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Relation flags with target user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelationStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}/stats": {
+      "get": {
+        "tags": [
+          "relations"
+        ],
+        "operationId": "get_user_stats",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "description": "User ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Follower and following counts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRelationStats"
+                }
+              }
+            }
           }
         }
       }
@@ -1287,6 +2110,47 @@
               "null"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "AnnouncementCreateRequest": {
+        "type": "object",
+        "required": [
+          "title",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AnnouncementOut": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "content",
+          "created_at"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -1438,6 +2302,106 @@
           }
         }
       },
+      "DeletedCountResponse": {
+        "type": "object",
+        "required": [
+          "deleted"
+        ],
+        "properties": {
+          "deleted": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "DeletedMessageResponse": {
+        "type": "object",
+        "required": [
+          "deleted",
+          "message_id"
+        ],
+        "properties": {
+          "deleted": {
+            "type": "boolean"
+          },
+          "message_id": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "DmMessageOut": {
+        "type": "object",
+        "required": [
+          "id",
+          "sender_id",
+          "receiver_id",
+          "content",
+          "is_read",
+          "recalled",
+          "created_at"
+        ],
+        "properties": {
+          "attachment_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "content": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "is_read": {
+            "type": "boolean"
+          },
+          "recalled": {
+            "type": "boolean"
+          },
+          "receiver_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sender_id": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "DmThreadSummary": {
+        "type": "object",
+        "required": [
+          "other_id",
+          "other_name",
+          "unread_count",
+          "last_message"
+        ],
+        "properties": {
+          "last_message": {
+            "$ref": "#/components/schemas/DmMessageOut"
+          },
+          "other_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "other_name": {
+            "type": "string"
+          },
+          "unread_count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "EmailCodeSendRequest": {
         "type": "object",
         "required": [
@@ -1578,6 +2542,32 @@
           }
         }
       },
+      "MarkedCountResponse": {
+        "type": "object",
+        "required": [
+          "marked"
+        ],
+        "properties": {
+          "marked": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "MarkedReadResponse": {
+        "type": "object",
+        "required": [
+          "marked_read"
+        ],
+        "properties": {
+          "marked_read": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "MessageResponse": {
         "type": "object",
         "required": [
@@ -1609,6 +2599,63 @@
               "type": "integer",
               "format": "int32"
             }
+          }
+        }
+      },
+      "NotificationOut": {
+        "type": "object",
+        "required": [
+          "id",
+          "recipient_id",
+          "type",
+          "is_read",
+          "created_at"
+        ],
+        "properties": {
+          "comment_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "content": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "is_read": {
+            "type": "boolean"
+          },
+          "post_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "recipient_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sender_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "type": {
+            "type": "string"
           }
         }
       },
@@ -1950,6 +2997,40 @@
           }
         }
       },
+      "RelationActionResponse": {
+        "type": "object",
+        "required": [
+          "success"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RelationStatus": {
+        "type": "object",
+        "required": [
+          "is_following",
+          "is_blocked",
+          "is_muted",
+          "is_followed_by"
+        ],
+        "properties": {
+          "is_blocked": {
+            "type": "boolean"
+          },
+          "is_followed_by": {
+            "type": "boolean"
+          },
+          "is_following": {
+            "type": "boolean"
+          },
+          "is_muted": {
+            "type": "boolean"
+          }
+        }
+      },
       "SearchAllResponse": {
         "type": "object",
         "required": [
@@ -1976,6 +3057,41 @@
             "items": {
               "$ref": "#/components/schemas/UserPublic"
             }
+          }
+        }
+      },
+      "SendMessageRequest": {
+        "type": "object",
+        "required": [
+          "receiver_id",
+          "content"
+        ],
+        "properties": {
+          "attachment_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "content": {
+            "type": "string"
+          },
+          "receiver_id": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "UnreadCountResponse": {
+        "type": "object",
+        "required": [
+          "unread_count"
+        ],
+        "properties": {
+          "unread_count": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -2131,6 +3247,40 @@
             "type": "string"
           }
         }
+      },
+      "UserRelationStats": {
+        "type": "object",
+        "required": [
+          "follower_count",
+          "following_count"
+        ],
+        "properties": {
+          "follower_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "following_count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "WsTicketResponse": {
+        "type": "object",
+        "required": [
+          "ticket",
+          "expires_in"
+        ],
+        "properties": {
+          "expires_in": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "ticket": {
+            "type": "string"
+          }
+        }
       }
     }
   },
@@ -2148,6 +3298,10 @@
       "description": "User profiles"
     },
     {
+      "name": "relations",
+      "description": "Follows & blocks"
+    },
+    {
       "name": "posts",
       "description": "Community posts"
     },
@@ -2158,6 +3312,18 @@
     {
       "name": "interact",
       "description": "Post likes & favorites"
+    },
+    {
+      "name": "notifications",
+      "description": "User notifications"
+    },
+    {
+      "name": "announcements",
+      "description": "System announcements"
+    },
+    {
+      "name": "dm",
+      "description": "Direct messages & WebSocket"
     },
     {
       "name": "search",
