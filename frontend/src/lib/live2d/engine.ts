@@ -1,5 +1,4 @@
-import * as PIXI from 'pixi.js';
-import { Live2DModel, MotionPriority } from 'pixi-live2d-display-lipsyncpatch/cubism4';
+import type { Live2DModel as Live2DModelType } from 'pixi-live2d-display-lipsyncpatch/cubism4';
 import { MOOD_TO_EXPRESSION, type MascotMood } from './characters';
 
 const CUBISM_CORE_URL = '/live2d/core/live2dcubismcore.min.js';
@@ -59,13 +58,21 @@ export interface Live2DStageOptions {
 }
 
 export async function createLive2DStage(options: Live2DStageOptions): Promise<Live2DStageController> {
+	// 1. Load Cubism 4 Core script FIRST so window.Live2DCubismCore exists BEFORE cubism4 module evaluates!
 	await ensureCubismCoreLoaded();
 
-	// Required by pixi-live2d-display internals for Pixi v7
+	// 2. Dynamically import PixiJS v7 and expose window.PIXI BEFORE importing pixi-live2d-display
+	const PIXI = await import('pixi.js');
 	const win = window as unknown as Record<string, unknown>;
 	if (!win.PIXI) {
 		win.PIXI = PIXI;
 	}
+
+	// 3. Now safely import pixi-live2d-display/cubism4
+	const { Live2DModel, MotionPriority } = await import(
+		'pixi-live2d-display-lipsyncpatch/cubism4'
+	);
+
 	if (!tickerRegistered) {
 		Live2DModel.registerTicker(PIXI.Ticker);
 		tickerRegistered = true;
@@ -81,7 +88,7 @@ export async function createLive2DStage(options: Live2DStageOptions): Promise<Li
 		resolution: Math.min(window.devicePixelRatio || 1, 2)
 	});
 
-	let currentModel: Live2DModel | null = null;
+	let currentModel: Live2DModelType | null = null;
 	let disposed = false;
 	let mouthEndAt = 0;
 	let expressionResetTimer: ReturnType<typeof setTimeout> | null = null;
@@ -103,7 +110,10 @@ export async function createLive2DStage(options: Live2DStageOptions): Promise<Li
 				0.32 * Math.sin(now * 0.022) +
 				0.2 * Math.sin(now * 0.047) +
 				0.08 * Math.cos(now * 0.013);
-			coreModel.setParameterValueById('ParamMouthOpenY', Math.max(0, Math.min(1, wave * remainRatio)));
+			coreModel.setParameterValueById(
+				'ParamMouthOpenY',
+				Math.max(0, Math.min(1, wave * remainRatio))
+			);
 		} else if (mouthEndAt > 0) {
 			coreModel.setParameterValueById('ParamMouthOpenY', 0);
 			mouthEndAt = 0;
@@ -122,18 +132,22 @@ export async function createLive2DStage(options: Live2DStageOptions): Promise<Li
 	};
 	window.addEventListener('pointermove', onPointerMove, { passive: true });
 
-	// Interactive tap detection (upper 42% = Head, lower = Body)
+	// Interactive tap detection (upper 44% = Head, lower = Body)
 	const onCanvasClick = (e: MouseEvent) => {
 		if (!currentModel || disposed) return;
 		const rect = options.canvas.getBoundingClientRect();
 		const relY = (e.clientY - rect.top) / Math.max(1, rect.height);
 		const area: 'Head' | 'Body' = relY < 0.44 ? 'Head' : 'Body';
-		void currentModel.motion(area === 'Head' ? 'Tap_Head' : 'Tap_Body', undefined, MotionPriority.FORCE);
+		void currentModel.motion(
+			area === 'Head' ? 'Tap_Head' : 'Tap_Body',
+			undefined,
+			MotionPriority.FORCE
+		);
 		options.onHit?.(area);
 	};
 	options.canvas.addEventListener('click', onCanvasClick);
 
-	function fitModel(model: Live2DModel) {
+	function fitModel(model: Live2DModelType) {
 		const naturalW = model.width || 1;
 		const naturalH = model.height || 1;
 		const scale = Math.min((options.width * 0.94) / naturalW, (options.height * 0.96) / naturalH);
@@ -167,7 +181,6 @@ export async function createLive2DStage(options: Live2DStageOptions): Promise<Li
 		currentModel = nextModel;
 		mouthEndAt = 0;
 
-		// Greet smoothly with Normal expression + Idle/Tap entrance
 		void nextModel.expression(MOOD_TO_EXPRESSION.normal);
 		void nextModel.motion('Tap_Head', undefined, MotionPriority.NORMAL);
 
