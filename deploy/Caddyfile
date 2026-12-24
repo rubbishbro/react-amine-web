@@ -1,0 +1,67 @@
+# Amine Web v2 生产网关配置（Caddy 2 - 自动 TLS + HTTP/2 & HTTP/3 + Brotli/Zstd）
+
+lnssy-cykj.online {
+	redir https://www.lnssy-cykj.online{uri} permanent
+}
+
+www.lnssy-cykj.online {
+	encode zstd br gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+
+	# API 与 WebSocket 同源反代至本机 Rust Axum
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8080 {
+			header_up X-Real-IP {remote_host}
+			transport http {
+				keepalive 90s
+				keepalive_idle_conns 64
+			}
+		}
+	}
+
+	# 公开上传媒体文件直出 + 1 年强缓存
+	@public_uploads path_regexp ^/static/uploads/[0-9a-f]{32}\.(jpg|jpeg|png|gif|webp|avif|mp3|wav|mp4)$
+	handle @public_uploads {
+		root * /opt/amine-web/shared
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+	handle /static/uploads/* {
+		respond 404
+	}
+
+	# SvelteKit 带内容哈希的静态资源：1 年 immutable 强缓存（CF 边缘直接命中）
+	handle /_app/immutable/* {
+		root * /opt/amine-web/current/static
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server {
+			precompressed br gzip
+		}
+	}
+
+	# 其余前端路由（SPA fallback 到 index.html，不缓存入口页）
+	handle {
+		root * /opt/amine-web/current/static
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server {
+			precompressed br gzip
+		}
+	}
+}
+
+# 兼容过渡期旧 api 子域名（可平滑退役）
+api.lnssy-cykj.online {
+	encode zstd br gzip
+	reverse_proxy 127.0.0.1:8080 {
+		header_up X-Real-IP {remote_host}
+	}
+}

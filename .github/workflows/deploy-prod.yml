@@ -1,0 +1,120 @@
+name: Deploy Production (2C4G HK VPS)
+
+on:
+  workflow_dispatch:
+    inputs:
+      deploy_ref:
+        description: 'Branch or tag to deploy'
+        required: false
+        default: ''
+  push:
+    tags:
+      - 'v2.*'
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    name: Build Artifacts & Atomic Deploy
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.deploy_ref || github.ref }}
+
+      - name: Install Rust toolchain (static musl target)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend -> target
+
+      - name: Build static Rust release binary (Linux x86_64 musl)
+        working-directory: backend
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools
+          CC_x86_64_unknown_linux_musl=musl-gcc cargo build --release --target x86_64-unknown-linux-musl --bin amine-server
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Build SvelteKit static assets
+        working-directory: frontend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Pre-compress static assets (Brotli + Gzip)
+        working-directory: frontend/build
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq brotli
+          find . -type f \( -name '*.js' -o -name '*.css' -o -name '*.html' -o -name '*.svg' -o -name '*.json' \) \
+            -exec sh -c 'brotli -f -q 11 "$1" && gzip -f -k -9 "$1"' _ {} \;
+
+      - name: Stage release bundle
+        run: |
+          mkdir -p release_stage/static
+          cp backend/target/x86_64-unknown-linux-musl/release/amine-server release_stage/amine-server
+          chmod +x release_stage/amine-server
+          cp -r frontend/build/* release_stage/static/
+          cp deploy/Caddyfile release_stage/Caddyfile
+          cp deploy/amine-v2.service release_stage/amine-v2.service
+
+      - name: Atomic rsync & zero-downtime switch with auto-rollback
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          mkdir -p ~/.ssh
+          echo "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          REL_ID="${GITHUB_SHA::12}"
+          SSH_OPTS="-i ~/.ssh/deploy_key -p ${VPS_PORT:-1704} -o StrictHostKeyChecking=accept-new"
+
+          ssh $SSH_OPTS "${VPS_USER:-root}@${VPS_HOST}" "mkdir -p /opt/amine-web/releases/${REL_ID} /opt/amine-web/shared/uploads /opt/amine-web/shared/private_dm"
+          rsync -az --delete -e "ssh $SSH_OPTS" release_stage/ "${VPS_USER:-root}@${VPS_HOST}:/opt/amine-web/releases/${REL_ID}/"
+
+          ssh $SSH_OPTS "${VPS_USER:-root}@${VPS_HOST}" bash -s "$REL_ID" <<'REMOTE'
+          set -euo pipefail
+          REL_ID="$1"
+          NEW_REL="/opt/amine-web/releases/${REL_ID}"
+          PREV_REL="$(readlink -f /opt/amine-web/current 2>/dev/null || true)"
+
+          ln -sfn "$NEW_REL" /opt/amine-web/current
+          systemctl restart amine-v2.service
+
+          # Health check with automatic rollback
+          for i in $(seq 1 15); do
+            if curl -fsS http://127.0.0.1:8080/api/v1/health >/dev/null 2>&1; then
+              echo "Deploy ${REL_ID} healthy!"
+              # Keep last 5 releases
+              ls -dt /opt/amine-web/releases/* | tail -n +6 | xargs -r rm -rf
+              exit 0
+            fi
+            sleep 1
+          done
+
+          echo "Health check failed! Rolling back to ${PREV_REL}..."
+          if [ -n "$PREV_REL" ] && [ -d "$PREV_REL" ]; then
+            ln -sfn "$PREV_REL" /opt/amine-web/current
+            systemctl restart amine-v2.service
+          fi
+          exit 1
+          REMOTE

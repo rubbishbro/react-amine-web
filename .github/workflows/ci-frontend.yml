@@ -1,0 +1,75 @@
+name: CI - Frontend (SvelteKit)
+
+on:
+  pull_request:
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/ci-frontend.yml'
+  push:
+    branches: ['main', 'v2/**']
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/ci-frontend.yml'
+
+concurrency:
+  group: ci-frontend-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check-and-build:
+    name: Typecheck, Build & Bundle Budget
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: Run svelte-check (TypeScript & Svelte diagnostics)
+        working-directory: frontend
+        run: pnpm check
+
+      - name: Build production static bundle
+        working-directory: frontend
+        run: pnpm build
+
+      - name: Enforce bundle size budget (max entry gzip <= 65 KB)
+        working-directory: frontend
+        run: |
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const zlib = require("zlib");
+            const dir = path.join("build", "_app", "immutable", "entry");
+            if (!fs.existsSync(dir)) {
+              console.log("No entry dir found, skipping budget check.");
+              process.exit(0);
+            }
+            let totalGzip = 0;
+            for (const f of fs.readdirSync(dir)) {
+              if (!f.endsWith(".js")) continue;
+              const buf = fs.readFileSync(path.join(dir, f));
+              const gz = zlib.gzipSync(buf).length;
+              totalGzip += gz;
+              console.log(`${f}: ${(buf.length / 1024).toFixed(1)} KB raw / ${(gz / 1024).toFixed(1)} KB gzip`);
+            }
+            console.log(`Total entry JS gzip: ${(totalGzip / 1024).toFixed(1)} KB`);
+            if (totalGzip > 65 * 1024) {
+              console.error("::error::Entry JS bundle exceeds 65 KB gzip budget! Please lazy-load heavy dependencies.");
+              process.exit(1);
+            }
+          '

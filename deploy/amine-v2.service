@@ -1,0 +1,29 @@
+[Unit]
+Description=Amine Web v2 Rust API Server (Axum)
+After=network-online.target postgresql.service redis-server.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/amine-web/current
+EnvironmentFile=/opt/amine-web/shared/.env
+ExecStart=/opt/amine-web/current/amine-server
+Restart=always
+RestartSec=2
+
+# Hardening & 2C4G Resource Guard
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadWritePaths=/opt/amine-web/shared/uploads /opt/amine-web/shared/private_dm
+MemoryMax=512M
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
