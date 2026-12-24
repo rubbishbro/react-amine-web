@@ -32,6 +32,13 @@ __pycache__/
 # Secrets (backups must never be committed)
 .env.bak*
 .env.*
+!.env.example
 
 # Runtime media uploads
 static/uploads/
+
+# v2 Rust backend & SvelteKit frontend artifacts
+backend/target/
+frontend/.svelte-kit/
+frontend/build/
+release_stage/

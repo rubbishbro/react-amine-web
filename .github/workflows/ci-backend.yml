@@ -1,0 +1,91 @@
+name: CI - Backend (Rust)
+
+on:
+  pull_request:
+    paths:
+      - 'backend/**'
+      - '.github/workflows/ci-backend.yml'
+  push:
+    branches: ['main', 'v2/**']
+    paths:
+      - 'backend/**'
+      - '.github/workflows/ci-backend.yml'
+
+concurrency:
+  group: ci-backend-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  SQLX_OFFLINE: 'true'
+
+jobs:
+  check-and-test:
+    name: Format, Clippy & Integration Tests
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:14-alpine
+        env:
+          POSTGRES_USER: anime_user
+          POSTGRES_PASSWORD: anime_ci_password
+          POSTGRES_DB: anime_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend -> target
+
+      - name: Check formatting
+        working-directory: backend
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        working-directory: backend
+        run: cargo clippy --all-targets --all-features -- -D warnings
+
+      - name: Run unit & integration tests
+        working-directory: backend
+        env:
+          DATABASE_URL: postgres://anime_user:anime_ci_password@127.0.0.1:5432/anime_db
+          REDIS_URL: redis://127.0.0.1:6379/0
+          JWT_SECRET: ci-test-secret-key-at-least-32-bytes-long
+          ADMIN_SECRET_KEY: ci-admin-secret
+          ENVIRONMENT: test
+        run: cargo test --all-targets
+
+      - name: Verify OpenAPI contract sync
+        working-directory: backend
+        run: |
+          cargo run --bin export-openapi -- ../frontend/src/lib/api/openapi.json
+          if [ -n "$(git status --porcelain -- ../frontend/src/lib/api/openapi.json)" ]; then
+            echo "::error::OpenAPI schema is out of sync! Run 'cargo run --bin export-openapi' and regenerate frontend types."
+            git diff -- ../frontend/src/lib/api/openapi.json
+            exit 1
+          fi

@@ -1,0 +1,10 @@
+# 默认全局维护者
+* @rubbishbro
+
+# 后端、数据库迁移、部署与 CI
+/backend/ @rubbishbro
+/deploy/ @rubbishbro
+/.github/ @rubbishbro
+
+# 前端（Svelte 5 + SvelteKit）
+/frontend/ @rubbishbro @Lilizi-ovo @kondaidaidaisuki-dot

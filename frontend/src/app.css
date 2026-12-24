@@ -1,0 +1,43 @@
+@import 'tailwindcss';
+
+:root {
+	font-family:
+		system-ui,
+		-apple-system,
+		'PingFang SC',
+		'Hiragino Sans GB',
+		'Microsoft YaHei',
+		'Noto Sans CJK SC',
+		sans-serif;
+}
+
+.prose-amine h1 {
+	font-size: 1.5rem;
+	font-weight: 700;
+	margin: 1rem 0 0.5rem;
+}
+
+.prose-amine h2 {
+	font-size: 1.25rem;
+	font-weight: 600;
+	margin: 0.875rem 0 0.5rem;
+}
+
+.prose-amine p {
+	margin: 0.625rem 0;
+	line-height: 1.75;
+}
+
+.prose-amine pre {
+	background: #0f172a;
+	color: #f8fafc;
+	padding: 0.875rem 1rem;
+	border-radius: 0.75rem;
+	overflow-x: auto;
+	margin: 0.75rem 0;
+}
+
+.prose-amine a {
+	color: #db2777;
+	text-decoration: underline;
+}
