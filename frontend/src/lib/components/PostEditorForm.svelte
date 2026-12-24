@@ -39,7 +39,8 @@
 		errorMsg = '';
 		try {
 			const res = await uploadPublicMedia(file);
-			content = `${content}${content.endsWith('\n') || !content ? '' : '\n'}![图片](${res.url})\n`;
+			const label = res.mime_type.startsWith('image/') ? '![图片]' : '[查看附件]';
+			content = `${content}${content.endsWith('\n') || !content ? '' : '\n'}${label}(${res.url})\n`;
 		} catch (err) {
 			errorMsg = err instanceof ApiError ? err.message : '图片上传失败';
 		} finally {
@@ -211,16 +212,16 @@
 				</div>
 				<div class="flex items-center gap-2">
 					<label class="cursor-pointer rounded-lg bg-white px-2.5 py-1 font-semibold text-slate-600 ring-1 ring-slate-200 transition hover:text-[#F04E7C]">
-						{uploading ? 'WebP 压缩上传中...' : '插入图片'}
+						{uploading ? '上传中…' : '插入图片或附件'}
 						<input
 							type="file"
-							accept="image/*,audio/mpeg,audio/wav,video/mp4"
+							accept="image/jpeg,image/png,image/gif,image/webp,audio/mpeg,audio/wav,video/mp4"
 							onchange={handleImageUpload}
 							disabled={uploading}
 							class="hidden"
 						/>
 					</label>
-					<span class="hidden text-slate-400 sm:inline">自动 WebP 压缩</span>
+					<span class="hidden text-slate-400 sm:inline">单个文件最多 10 MB</span>
 				</div>
 			</div>
 
@@ -256,7 +257,7 @@
 			</a>
 			<button
 				type="submit"
-				disabled={saving}
+				disabled={saving || uploading}
 				class="amine-btn-primary cursor-pointer rounded-xl px-5 py-2 text-sm font-bold disabled:opacity-60"
 			>
 				{saving ? '提交中...' : initialPost ? '保存修改' : '发布帖子'}

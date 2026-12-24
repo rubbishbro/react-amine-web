@@ -18,6 +18,7 @@
 
 	// Track landscape 16:9 covers so we use object-contain over a blurred backdrop instead of cropping title text
 	let wideCovers = $state<Record<string, boolean>>({});
+	let failedCovers = $state<Record<string, boolean>>({});
 
 	function coverKeyOf(item: { id?: number | null; name?: string | null }): string {
 		return String(item.id ?? item.name ?? '');
@@ -47,13 +48,13 @@
 			<div>
 				<div class="mb-2 inline-flex items-center gap-1.5 rounded-full bg-white/18 px-3 py-0.5 text-[11px] font-bold text-white ring-1 ring-white/30">
 					<span>📺</span>
-					<span>Bangumi 番组计划 · 高清直出</span>
+					<span>放送资料来自 <a class="underline" href="https://daily.animecat.top/" target="_blank" rel="noreferrer">Animecat</a> 与 <a class="underline" href="https://bgm.tv/" target="_blank" rel="noreferrer">Bangumi 番组计划</a></span>
 				</div>
 				<h1 class="text-2xl font-extrabold tracking-tight drop-shadow-xs sm:text-3xl">
 					季度新番放送表
 				</h1>
 				<p class="mt-1.5 text-sm text-white/92">
-					按日极速切换高清海报，服务端 Moka 毫秒缓存，点击卡片直达 Bangumi 详情
+					选择星期查看当天放送的作品，点击海报查看番剧详情。
 				</p>
 			</div>
 
@@ -107,7 +108,7 @@
 							class="amine-post-card amine-card-enter group flex flex-col overflow-hidden"
 						>
 							<div class="relative aspect-[3/4] w-full overflow-hidden bg-slate-100">
-								{#if item.image}
+								{#if item.image && !failedCovers[coverKeyOf(item)]}
 									{#if isWideCover(item)}
 										<img
 											src={item.image}
@@ -125,10 +126,16 @@
 										decoding="async"
 										referrerpolicy="no-referrer"
 										onload={(e) => handleCoverLoad(item, e)}
+										onerror={() => (failedCovers[coverKeyOf(item)] = true)}
 										class="relative z-10 h-full w-full transition-transform duration-300 group-hover:scale-[1.04] {isWideCover(item)
 											? 'object-contain p-1.5 drop-shadow-sm'
 											: 'object-cover'}"
 									/>
+								{:else}
+									<div class="flex h-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-pink-50 to-sky-100 p-4 text-center">
+										<span class="line-clamp-3 text-sm font-bold text-slate-700">{item.name_cn}</span>
+										<span class="text-xs text-slate-500">暂无封面</span>
+									</div>
 								{/if}
 
 								{#if item.score}

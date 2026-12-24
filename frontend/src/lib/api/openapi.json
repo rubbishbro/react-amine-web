@@ -558,6 +558,46 @@
         }
       }
     },
+    "/api/v1/anime/covers/{id}": {
+      "get": {
+        "tags": [
+          "anime"
+        ],
+        "operationId": "anime_cover",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Current subject ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cached JPEG, PNG, WebP or GIF poster",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No poster available"
+          }
+        }
+      }
+    },
     "/api/v1/auth/email-code/send": {
       "post": {
         "tags": [
@@ -1080,6 +1120,19 @@
             }
           },
           {
+            "name": "before_id",
+            "in": "query",
+            "description": "Fetch the page immediately before this message in the same conversation.",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32"
+            }
+          },
+          {
             "name": "skip",
             "in": "query",
             "required": false,
@@ -1100,7 +1153,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Messages in thread (auto-marks incoming as read)",
+            "description": "Latest page in chronological order, without changing read status",
             "content": {
               "application/json": {
                 "schema": {
@@ -1133,6 +1186,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadMessagesRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Marked incoming messages read",
@@ -2278,6 +2341,66 @@
         }
       }
     },
+    "/api/v1/users/me/email": {
+      "put": {
+        "tags": [
+          "users"
+        ],
+        "operationId": "confirm_email_change",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailChangeConfirmation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Email updated and sessions revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/me/email/codes": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "operationId": "request_email_change",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Codes sent to current and proposed addresses",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailChangeCodes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/users/username/{username}": {
       "get": {
         "tags": [
@@ -3049,6 +3172,71 @@
           }
         }
       },
+      "EmailChangeCodes": {
+        "type": "object",
+        "required": [
+          "cooldown_seconds",
+          "expires_in_seconds"
+        ],
+        "properties": {
+          "cooldown_seconds": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "debug_codes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "expires_in_seconds": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "EmailChangeConfirmation": {
+        "type": "object",
+        "required": [
+          "new_email",
+          "old_code",
+          "new_code"
+        ],
+        "properties": {
+          "new_code": {
+            "type": "string"
+          },
+          "new_email": {
+            "type": "string"
+          },
+          "old_code": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "EmailChangeRequest": {
+        "type": "object",
+        "required": [
+          "new_email",
+          "current_password"
+        ],
+        "properties": {
+          "current_password": {
+            "type": "string",
+            "writeOnly": true
+          },
+          "new_email": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "EmailCodeSendRequest": {
         "type": "object",
         "required": [
@@ -3798,6 +3986,21 @@
         },
         "additionalProperties": false
       },
+      "ReadMessagesRequest": {
+        "type": "object",
+        "required": [
+          "message_ids"
+        ],
+        "properties": {
+          "message_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        }
+      },
       "RegisterByEmailRequest": {
         "type": "object",
         "required": [
@@ -4217,7 +4420,7 @@
     },
     {
       "name": "anime",
-      "description": "Bangumi seasonal anime schedule"
+      "description": "Animecat and Bangumi weekly schedule"
     }
   ]
 }

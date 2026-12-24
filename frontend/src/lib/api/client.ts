@@ -304,6 +304,20 @@ export function fetchAnimeCalendar(customFetch: typeof fetch = fetch): Promise<A
 
 // --- Auth, Users & Relations ---
 
+export function requestEmailChange(new_email: string, current_password: string) {
+	return apiJson<components['schemas']['EmailChangeCodes']>('/api/v1/users/me/email/codes', {
+		method: 'POST',
+		body: JSON.stringify({ new_email, current_password })
+	});
+}
+
+export function confirmEmailChange(new_email: string, old_code: string, new_code: string) {
+	return apiJson<components['schemas']['MessageResponse']>('/api/v1/users/me/email', {
+		method: 'PUT',
+		body: JSON.stringify({ new_email, old_code, new_code })
+	});
+}
+
 export function loginWithPassword(identifier: string, password: string): Promise<UserMe> {
 	return apiJson<UserMe>(
 		'/api/v1/auth/login',
@@ -453,8 +467,19 @@ export function fetchDmThreads(): Promise<DmThreadSummary[]> {
 	return apiJson<DmThreadSummary[]>('/api/v1/dm/threads');
 }
 
-export function fetchDmThread(otherId: number): Promise<DmMessageOut[]> {
-	return apiJson<DmMessageOut[]>(`/api/v1/dm/thread/${otherId}`);
+export const DM_PAGE_SIZE = 50;
+
+export function fetchDmThread(otherId: number, beforeId?: number): Promise<DmMessageOut[]> {
+	const query = new URLSearchParams({ limit: String(DM_PAGE_SIZE) });
+	if (beforeId) query.set('before_id', String(beforeId));
+	return apiJson<DmMessageOut[]>(`/api/v1/dm/thread/${otherId}?${query}`);
+}
+
+export function markDmRead(otherId: number, message_ids: number[]) {
+	return apiJson<components['schemas']['MarkedReadResponse']>(`/api/v1/dm/thread/${otherId}/read`, {
+		method: 'POST',
+		body: JSON.stringify({ message_ids })
+	});
 }
 
 export function sendDmMessage(receiverId: number, content: string): Promise<DmMessageOut> {
@@ -475,6 +500,9 @@ export function issueDmWsTicket(): Promise<WsTicketResponse> {
 // --- Upload, Mascot & Admin ---
 
 export function uploadPublicMedia(file: File): Promise<UploadResponse> {
+	if (file.size === 0 || file.size > 10 * 1024 * 1024) {
+		throw new ApiError('请选择非空且不超过 10 MB 的文件', 400);
+	}
 	const form = new FormData();
 	form.append('file', file);
 	return apiJson<UploadResponse>('/api/v1/upload', {

@@ -40,6 +40,7 @@ pub struct AppConfig {
     pub llm_mascot_name: String,
     pub llm_mascot_max_tokens: u32,
     pub bangumi_api_base: String,
+    pub animecat_api_base: String,
     pub bangumi_user_agent: String,
     pub bangumi_cache_seconds: u64,
 }
@@ -116,9 +117,10 @@ impl AppConfig {
             .ok()
             .and_then(|s| s.parse().ok())
             .unwrap_or(60);
-        let email_code_debug = env::var("EMAIL_CODE_DEBUG")
-            .map(|s| matches!(s.to_ascii_lowercase().as_str(), "true" | "1" | "yes"))
-            .unwrap_or_else(|_| !environment.eq_ignore_ascii_case("production"));
+        let email_code_debug = !environment.eq_ignore_ascii_case("production")
+            && env::var("EMAIL_CODE_DEBUG")
+                .map(|s| matches!(s.to_ascii_lowercase().as_str(), "true" | "1" | "yes"))
+                .unwrap_or(true);
 
         let qiniu_domain = env::var("QINIU_DOMAIN").unwrap_or_default();
         let r2_public_domain = env::var("R2_PUBLIC_DOMAIN").unwrap_or_default();
@@ -189,6 +191,8 @@ impl AppConfig {
             llm_mascot_name,
             llm_mascot_max_tokens,
             bangumi_api_base,
+            animecat_api_base: env::var("ANIMECAT_API_BASE")
+                .unwrap_or_else(|_| "https://daily.animecat.top/api/open/v1".into()),
             bangumi_user_agent,
             bangumi_cache_seconds,
         }

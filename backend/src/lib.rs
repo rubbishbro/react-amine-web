@@ -48,13 +48,19 @@ pub fn build_app(state: AppState) -> Router {
         .allow_credentials(true);
 
     Router::new()
+        .route(
+            "/static/uploads/{filename}",
+            axum::routing::get(routes::upload::public_media),
+        )
         .nest("/api/v1", routes::api_v1_router())
         .layer(axum_mw::from_fn_with_state(
             state.clone(),
             middleware::csrf::csrf_guard,
         ))
         .layer(CompressionLayer::new())
-        .layer(RequestBodyLimitLayer::new(11 * 1024 * 1024))
+        .layer(RequestBodyLimitLayer::new(
+            routes::upload::MAX_MULTIPART_BYTES,
+        ))
         .layer(cors)
         .layer(TraceLayer::new_for_http())
         .with_state(state)

@@ -1,8 +1,11 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import {
 		ApiError,
+		DM_PAGE_SIZE,
 		fetchDmThread,
 		fetchDmThreads,
+		markDmRead,
 		issueDmWsTicket,
 		recallDmMessage,
 		sendDmMessage,
@@ -19,6 +22,33 @@
 	let draft = $state('');
 	let wsStatus = $state<'disconnected' | 'connecting' | 'connected'>('disconnected');
 	let errorMsg = $state('');
+	let scroller = $state<HTMLDivElement>();
+	let loading = $state(false);
+	let loadingOlder = $state(false);
+	let hasOlder = $state(false);
+	let pageVisible = $state(typeof document === 'undefined' || !document.hidden);
+	let generation = 0;
+	let threadVersion = 0;
+	const reading = new Set<number>();
+
+	async function refreshThreads() {
+		const version = ++threadVersion;
+		try {
+			const list = await fetchDmThreads();
+			if (version !== threadVersion) return;
+			threads = list;
+			if (!activePeerId && list.length) activePeerId = list[0].other_id;
+		} catch {
+			if (version === threadVersion) errorMsg = '会话列表加载失败，请稍后重试';
+		}
+	}
+
+	function append(msg: DmMessageOut, own = false) {
+		if (messages.some((m) => m.id === msg.id)) return;
+		const bottom = scroller && scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop < 60;
+		messages = [...messages, msg];
+		if (bottom || own) void tick().then(() => scroller?.scrollTo(0, scroller.scrollHeight));
+	}
 
 	$effect(() => {
 		if (initialPeerId) {
@@ -29,29 +59,79 @@
 	// Load thread list when logged in
 	$effect(() => {
 		if (!auth.user) return;
-		void fetchDmThreads()
-			.then((list) => {
-				threads = list;
-				if (!activePeerId && list.length > 0) {
-					activePeerId = list[0].other_id;
-				}
-			})
-			.catch(() => {});
+		void refreshThreads();
+		return () => { threadVersion++; };
 	});
 
 	// Load active conversation history
 	$effect(() => {
+		const current = ++generation;
+		messages = [];
+		hasOlder = loadingOlder = false;
+		draft = errorMsg = '';
 		if (!auth.user || !activePeerId) return;
 		const peer = activePeerId;
-		errorMsg = '';
+		loading = true;
 		void fetchDmThread(peer)
-			.then((list) => {
-				messages = list;
-				threads = threads.map((t) => (t.other_id === peer ? { ...t, unread_count: 0 } : t));
+			.then(async (list) => {
+				if (current !== generation) return;
+				// Keep live messages received while the request was in flight.
+				const live = new Set(messages.map((m) => m.id));
+				messages = [...list.filter((m) => !live.has(m.id)), ...messages];
+				hasOlder = list.length === DM_PAGE_SIZE;
+				await tick();
+				if (current === generation && scroller) scroller.scrollTop = scroller.scrollHeight;
 			})
 			.catch((err) => {
-				errorMsg = err instanceof ApiError ? err.message : '加载消息失败';
-			});
+				if (current === generation) errorMsg = err instanceof ApiError ? err.message : '加载消息失败';
+			})
+			.finally(() => { if (current === generation) loading = false; });
+		return () => { generation++; };
+	});
+
+	async function loadOlder() {
+		if (!activePeerId || !messages.length || !scroller || loadingOlder) return;
+		const current = generation;
+		loadingOlder = true;
+		errorMsg = '';
+		try {
+			const older = await fetchDmThread(activePeerId, messages[0].id);
+			if (current !== generation) return;
+			const distance = scroller.scrollHeight - scroller.scrollTop;
+			messages = [...older, ...messages];
+			hasOlder = older.length === DM_PAGE_SIZE;
+			await tick();
+			if (current === generation && scroller) scroller.scrollTop = scroller.scrollHeight - distance;
+		} catch {
+			if (current === generation) errorMsg = '历史消息加载失败，请重试';
+		} finally {
+			if (current === generation) loadingOlder = false;
+		}
+	}
+
+	// A history fetch or a hidden tab must never mark unseen messages as read.
+	$effect(() => {
+		const peer = activePeerId;
+		const current = generation;
+		if (!peer || !scroller || !pageVisible || loading || !messages.length) return;
+		const observer = new IntersectionObserver((entries) => {
+			if (current !== generation || document.hidden) return;
+			const ids = entries.filter((e) => e.isIntersecting && e.intersectionRatio > 0)
+				.map((e) => Number((e.target as HTMLElement).dataset.unread))
+				.filter((id) => id && !reading.has(id));
+			if (!ids.length) return;
+			ids.forEach((id) => reading.add(id));
+			void markDmRead(peer, ids).then(() => {
+				if (current === generation) {
+					messages = messages.map((m) => ids.includes(m.id) ? { ...m, is_read: true } : m);
+				}
+				void refreshThreads();
+			}).catch(() => {
+				if (current === generation) errorMsg = '已读状态同步失败，请重新打开会话';
+			}).finally(() => ids.forEach((id) => reading.delete(id)));
+		});
+		scroller.querySelectorAll('[data-unread]').forEach((el) => observer.observe(el));
+		return () => observer.disconnect();
 	});
 
 	// Realtime WebSocket connection via 60s single-use ticket (zero JWT in URL)
@@ -91,10 +171,8 @@
 						if (parsed.event === 'new_message' && parsed.data) {
 							const msg = parsed.data;
 							const peer = msg.sender_id === uid ? msg.receiver_id : msg.sender_id;
-							if (peer === activePeerId && !messages.some((m) => m.id === msg.id)) {
-								messages = [...messages, msg];
-							}
-							void fetchDmThreads().then((list) => (threads = list)).catch(() => {});
+							if (peer === activePeerId) append(msg, msg.sender_id === uid);
+							void refreshThreads();
 						} else if (parsed.event === 'message_recalled' && parsed.data) {
 							const recalled = parsed.data;
 							messages = messages.map((m) => (m.id === recalled.id ? recalled : m));
@@ -134,13 +212,14 @@
 		if (!activePeerId || !draft.trim()) return;
 		errorMsg = '';
 		const text = draft.trim();
+		const current = generation;
 		draft = '';
 		try {
 			const sent = await sendDmMessage(activePeerId, text);
-			if (!messages.some((m) => m.id === sent.id)) {
-				messages = [...messages, sent];
-			}
+			if (current === generation) append(sent, true);
+			void refreshThreads();
 		} catch (err) {
+			if (current !== generation) return;
 			draft = text;
 			errorMsg = err instanceof ApiError ? err.message : '发送失败';
 		}
@@ -155,6 +234,8 @@
 		}
 	}
 </script>
+
+<svelte:document onvisibilitychange={() => (pageVisible = !document.hidden)} />
 
 {#if !auth.user}
 	<div class="amine-surface p-8 text-center text-sm text-slate-500">
@@ -218,9 +299,18 @@
 					选择一个会话开始聊天，或从用户主页点击「发私信」。
 				</div>
 			{:else}
-				<div class="flex-1 space-y-3 overflow-y-auto p-4">
+				<div bind:this={scroller} class="max-h-[60vh] flex-1 space-y-3 overflow-y-auto p-4 [overflow-anchor:none]">
+					{#if loading}
+						<p class="text-center text-xs text-slate-400">正在加载…</p>
+					{:else if hasOlder}
+						<button type="button" disabled={loadingOlder} onclick={loadOlder}
+							class="mx-auto block cursor-pointer text-xs text-pink-600 disabled:opacity-50">
+							{loadingOlder ? '加载中…' : '加载更早的消息'}
+						</button>
+					{/if}
 					{#each messages as msg (msg.id)}
-						<div class="flex flex-col {msg.sender_id === auth.user.id ? 'items-end' : 'items-start'}">
+						<div data-unread={!msg.is_read && msg.receiver_id === auth.user.id ? msg.id : undefined}
+							class="flex flex-col {msg.sender_id === auth.user.id ? 'items-end' : 'items-start'}">
 							<div
 								class="max-w-[78%] rounded-2xl px-3.5 py-2 text-sm {msg.sender_id === auth.user.id
 									? 'bg-gradient-to-br from-[#FF7399] to-[#F04E7C] text-white shadow-xs'

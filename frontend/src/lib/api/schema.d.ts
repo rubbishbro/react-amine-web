@@ -196,6 +196,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/anime/covers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["anime_cover"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/email-code/send": {
         parameters: {
             query?: never;
@@ -900,6 +916,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/me/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["confirm_email_change"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/email/codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["request_email_change"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/username/{username}": {
         parameters: {
             query?: never;
@@ -1149,6 +1197,22 @@ export interface components {
             key: string;
             url: string;
         };
+        EmailChangeCodes: {
+            /** Format: int64 */
+            cooldown_seconds: number;
+            debug_codes?: string[] | null;
+            /** Format: int64 */
+            expires_in_seconds: number;
+        };
+        EmailChangeConfirmation: {
+            new_code: string;
+            new_email: string;
+            old_code: string;
+        };
+        EmailChangeRequest: {
+            current_password: string;
+            new_email: string;
+        };
         EmailCodeSendRequest: {
             email: string;
             purpose: string;
@@ -1342,6 +1406,9 @@ export interface components {
             userClass?: string | null;
             userSchool?: string | null;
             username?: string | null;
+        };
+        ReadMessagesRequest: {
+            message_ids: number[];
         };
         RegisterByEmailRequest: {
             code: string;
@@ -1860,6 +1927,36 @@ export interface operations {
             };
         };
     };
+    anime_cover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Current subject ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cached JPEG, PNG, WebP or GIF poster */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": number[];
+                };
+            };
+            /** @description No poster available */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     send_email_code: {
         parameters: {
             query?: never;
@@ -2293,6 +2390,8 @@ export interface operations {
     get_thread: {
         parameters: {
             query?: {
+                /** @description Fetch the page immediately before this message in the same conversation. */
+                before_id?: number | null;
                 skip?: number;
                 limit?: number;
             };
@@ -2305,7 +2404,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Messages in thread (auto-marks incoming as read) */
+            /** @description Latest page in chronological order, without changing read status */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2326,7 +2425,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadMessagesRequest"];
+            };
+        };
         responses: {
             /** @description Marked incoming messages read */
             200: {
@@ -3222,6 +3325,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserPublic"][];
+                };
+            };
+        };
+    };
+    confirm_email_change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailChangeConfirmation"];
+            };
+        };
+        responses: {
+            /** @description Email updated and sessions revoked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageResponse"];
+                };
+            };
+        };
+    };
+    request_email_change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Codes sent to current and proposed addresses */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailChangeCodes"];
                 };
             };
         };

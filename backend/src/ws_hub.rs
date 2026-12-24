@@ -41,6 +41,10 @@ impl DmHub {
         }
     }
 
+    pub async fn disconnect_user(&self, user_id: i32) {
+        self.connections.write().await.remove(&user_id);
+    }
+
     pub async fn send_json(&self, user_id: i32, payload: &serde_json::Value) {
         let Ok(text) = serde_json::to_string(payload) else {
             return;

@@ -65,6 +65,14 @@ cd ../frontend && pnpm gen:api
 - 已存的密钥不会在页面回显。同地址留空会保留原密钥，切换地址需要输入新密钥。「停用」会保留在线配置，「恢复服务器默认」会删除在线配置和对应密钥，重新使用服务器环境变量。
 - 后端集成测试 `cargo test --test mascot_settings` 需要指向独立测试 PostgreSQL 的 `DATABASE_URL`，测试账号需要建库权限。测试使用本地模拟模型，不需要服务商凭证。
 
+### 2.6 邮箱、媒体、私信与新版数据迁移
+
+- 在 `/profile` 选择「更换邮箱」。当前密码验证通过后，原邮箱和新邮箱各收到一个验证码，提交成功后所有设备需重新登录。开发环境可以使用调试码，正式部署时设置 `ENVIRONMENT=production` 并配置 SMTP。默认使用 587 端口和 STARTTLS。
+- 公开上传和私信附件各支持单文件 10 MiB。开发环境由 Vite 代理 API、私信 WebSocket 和公开图片。使用仓库中的生产配置时，将 `UPLOAD_DIR` 指向 `/opt/amine-web/shared/uploads`，`PRIVATE_DM_DIR` 指向 `/opt/amine-web/shared/private_dm`。私信目录不应对外提供静态访问。
+- 私信接口从最新一页开始，使用 `before_id` 获取更早的历史记录。已读接口要求提交 `message_ids` 数组，请同步发布前后端。
+- 放送表优先使用 [Animecat](https://daily.animecat.top/open-api)，失败时尝试 [Bangumi](https://github.com/bangumi/api)。设置空的 `ANIMECAT_API_BASE` 可关闭 Animecat。日历默认每小时更新，两个来源都不可用时最多保留 72 小时的上次成功数据。海报按需获取，进程内缓存上限 48 MiB，重启后重新加载。
+- 后端启动时，迁移 `20261224000003` 根据互动明细及未删除评论重新计算帖子统计。迁移期间会阻塞帖子写入，建议在低峰时段执行。可用独立 PostgreSQL 测试库运行 `cargo test --test phase_one`，测试不会调用真实邮件或新番服务。
+
 ## 3. 分支与 PR 规范
 
 1. **禁止直接向 `main` 或 `v2/rewrite` 强推**：一律从目标集成分支拉取特性分支：

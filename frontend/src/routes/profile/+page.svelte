@@ -7,6 +7,7 @@
 		uploadPublicMedia
 	} from '$lib/api/client';
 	import { auth } from '$lib/stores/auth.svelte';
+	import EmailChangeForm from '$lib/components/EmailChangeForm.svelte';
 
 	let username = $state('');
 	let userSchool = $state('');
@@ -149,6 +150,10 @@
 			</div>
 		</div>
 
+		{#key auth.user.id}
+			<EmailChangeForm email={auth.user.email} />
+		{/key}
+
 		<form
 			onsubmit={handleSave}
 			class="amine-surface space-y-5 p-6 sm:p-7"
@@ -181,7 +186,7 @@
 							{uploadingAvatar ? '上传中...' : '上传头像'}
 							<input
 								type="file"
-								accept="image/*"
+								accept="image/jpeg,image/png,image/gif,image/webp"
 								onchange={(e) => handleMediaUpload(e, 'avatar')}
 								disabled={uploadingAvatar}
 								class="hidden"
@@ -210,7 +215,7 @@
 							{uploadingCover ? '上传中...' : '上传主页头图'}
 							<input
 								type="file"
-								accept="image/*"
+								accept="image/jpeg,image/png,image/gif,image/webp"
 								onchange={(e) => handleMediaUpload(e, 'cover')}
 								disabled={uploadingCover}
 								class="hidden"
@@ -314,7 +319,7 @@
 
 			<button
 				type="submit"
-				disabled={saving}
+				disabled={saving || uploadingAvatar || uploadingCover}
 				class="amine-btn-primary cursor-pointer rounded-xl px-6 py-2.5 text-sm font-bold disabled:opacity-60"
 			>
 				{saving ? '保存中...' : '保存并返回我的主页'}

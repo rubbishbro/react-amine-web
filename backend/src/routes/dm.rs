@@ -50,6 +50,11 @@ pub struct MarkedReadResponse {
     pub marked_read: u64,
 }
 
+#[derive(Deserialize, ToSchema)]
+pub struct ReadMessagesRequest {
+    pub message_ids: Vec<i32>,
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct DeletedMessageResponse {
     pub deleted: bool,
@@ -64,6 +69,8 @@ pub struct WsTicketResponse {
 
 #[derive(Debug, Deserialize, IntoParams)]
 pub struct DmThreadQuery {
+    /// Fetch the page immediately before this message in the same conversation.
+    pub before_id: Option<i32>,
     #[serde(default)]
     pub skip: i64,
     #[serde(default = "default_dm_limit")]
@@ -315,7 +322,7 @@ pub async fn list_threads(
     path = "/api/v1/dm/thread/{other_id}",
     tag = "dm",
     params(("other_id" = i32, Path, description = "Peer user ID"), DmThreadQuery),
-    responses((status = 200, description = "Messages in thread (auto-marks incoming as read)", body = Vec<DmMessageOut>))
+    responses((status = 200, description = "Latest page in chronological order, without changing read status", body = Vec<DmMessageOut>))
 )]
 pub async fn get_thread(
     State(state): State<AppState>,
@@ -331,22 +338,16 @@ pub async fn get_thread(
         .as_ref()
         .ok_or_else(|| AppError::Internal("Database pool is not initialized".into()))?;
 
-    // Mark incoming unread messages from other_id as read
-    sqlx::query(
-        "UPDATE public.directmessage SET is_read = TRUE WHERE sender_id = $1 AND receiver_id = $2 AND is_read = FALSE",
-    )
-    .bind(other_id)
-    .bind(user.id)
-    .execute(pool)
-    .await?;
-
     let rows = sqlx::query_as::<_, DmRow>(
         r#"
         SELECT id, sender_id, receiver_id, content, attachment_id, is_read, recalled, created_at
         FROM public.directmessage
-        WHERE (sender_id = $1 AND receiver_id = $2)
-           OR (sender_id = $2 AND receiver_id = $1)
-        ORDER BY created_at ASC, id ASC
+        WHERE ((sender_id = $1 AND receiver_id = $2) OR (sender_id = $2 AND receiver_id = $1))
+          AND ($5::int IS NULL OR (created_at, id) < (
+              SELECT created_at, id FROM public.directmessage
+              WHERE id = $5 AND ((sender_id = $1 AND receiver_id = $2) OR (sender_id = $2 AND receiver_id = $1))
+          ))
+        ORDER BY created_at DESC, id DESC
         OFFSET $3 LIMIT $4
         "#,
     )
@@ -354,16 +355,20 @@ pub async fn get_thread(
     .bind(other_id)
     .bind(query.skip.clamp(0, 10_000))
     .bind(query.limit.clamp(1, 100))
+    .bind(query.before_id)
     .fetch_all(pool)
     .await?;
 
-    Ok(Json(rows.into_iter().map(DmMessageOut::from).collect()))
+    Ok(Json(
+        rows.into_iter().rev().map(DmMessageOut::from).collect(),
+    ))
 }
 
 #[utoipa::path(
     post,
     path = "/api/v1/dm/thread/{other_id}/read",
     tag = "dm",
+    request_body = ReadMessagesRequest,
     params(("other_id" = i32, Path, description = "Peer user ID")),
     responses((status = 200, description = "Marked incoming messages read", body = MarkedReadResponse))
 )]
@@ -371,17 +376,22 @@ pub async fn mark_thread_read(
     State(state): State<AppState>,
     AuthUser(user): AuthUser,
     Path(other_id): Path<i32>,
+    Json(payload): Json<ReadMessagesRequest>,
 ) -> Result<Json<MarkedReadResponse>, AppError> {
+    if !(1..=100).contains(&payload.message_ids.len()) {
+        return Err(AppError::BadRequest("每次可确认 1 到 100 条私信".into()));
+    }
     let pool = state
         .db
         .as_ref()
         .ok_or_else(|| AppError::Internal("Database pool is not initialized".into()))?;
 
     let marked_read = sqlx::query(
-        "UPDATE public.directmessage SET is_read = TRUE WHERE sender_id = $1 AND receiver_id = $2 AND is_read = FALSE",
+        "UPDATE public.directmessage SET is_read = TRUE WHERE sender_id = $1 AND receiver_id = $2 AND is_read = FALSE AND id = ANY($3)",
     )
     .bind(other_id)
     .bind(user.id)
+    .bind(payload.message_ids)
     .execute(pool)
     .await?
     .rows_affected();
@@ -597,7 +607,11 @@ async fn handle_socket(mut socket: WebSocket, state: AppState, user_id: i32) {
 
     loop {
         tokio::select! {
-            Some(outbound) = rx.recv() => {
+            outbound = rx.recv() => {
+                let Some(outbound) = outbound else {
+                    let _ = socket.send(WsMessage::Close(None)).await;
+                    break;
+                };
                 if socket.send(WsMessage::Text(outbound.into())).await.is_err() {
                     break;
                 }

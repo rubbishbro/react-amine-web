@@ -1,5 +1,5 @@
 use crate::config::AppConfig;
-use crate::routes::anime::AnimeWeekday;
+use crate::routes::anime::AnimeCache;
 use crate::routes::posts::PostPage;
 use crate::session_store::SessionStore;
 use crate::ws_hub::DmHub;
@@ -18,7 +18,7 @@ pub struct AppState {
     pub http_client: reqwest::Client,
     pub mascot_client: reqwest::Client,
     pub feed_cache: Cache<String, Arc<PostPage>>,
-    pub anime_calendar_cache: Cache<String, Arc<Vec<AnimeWeekday>>>,
+    pub(crate) anime: Arc<AnimeCache>,
 }
 
 impl AppState {
@@ -27,9 +27,10 @@ impl AppState {
         db: Option<PgPool>,
         redis_conn: Option<ConnectionManager>,
     ) -> Self {
-        let anime_ttl = Duration::from_secs(config.bangumi_cache_seconds.max(60));
         let sessions = SessionStore::new(redis_conn, config.refresh_token_expire_days);
         let http_client = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .connect_timeout(Duration::from_secs(4))
             .timeout(Duration::from_secs(10))
             .user_agent(config.bangumi_user_agent.clone())
             .build()
@@ -51,10 +52,7 @@ impl AppState {
                 .max_capacity(256)
                 .time_to_live(Duration::from_secs(15))
                 .build(),
-            anime_calendar_cache: Cache::builder()
-                .max_capacity(4)
-                .time_to_live(anime_ttl)
-                .build(),
+            anime: Arc::new(AnimeCache::default()),
         }
     }
 }
