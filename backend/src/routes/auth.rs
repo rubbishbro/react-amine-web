@@ -97,8 +97,9 @@ fn validate_purpose(purpose: &str) -> Result<&'static str, AppError> {
 
 fn extract_client_ip(headers: &HeaderMap) -> String {
     headers
-        .get("x-real-ip")
+        .get("cf-connecting-ip")
         .or_else(|| headers.get("x-forwarded-for"))
+        .or_else(|| headers.get("x-real-ip"))
         .and_then(|v| v.to_str().ok())
         .and_then(|s| s.split(',').next())
         .map(str::trim)

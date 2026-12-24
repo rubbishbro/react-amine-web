@@ -359,25 +359,36 @@ impl SessionStore {
         client_ip: &str,
     ) -> Result<u64, SessionError> {
         let now = now_secs();
-        let keys = Self::login_keys(identifier, client_ip);
+        let [account_key, ip_key] = Self::login_keys(identifier, client_ip);
         let mut max_delay = 0u64;
 
-        let calc_delay = |count: u32| -> u64 {
+        // Relaxed account backoff (15 free attempts) and campus-NAT-friendly IP ceiling (60 free attempts)
+        let calc_account_delay = |count: u32| -> u64 {
             match count {
-                0..=4 => 0,
-                5..=7 => 30,
-                8..=10 => 120,
-                _ => 600,
+                0..=14 => 0,
+                15..=20 => 15,
+                21..=30 => 60,
+                _ => 180,
             }
         };
+        let calc_ip_delay = |count: u32| -> u64 {
+            match count {
+                0..=59 => 0,
+                60..=99 => 15,
+                _ => 60,
+            }
+        };
+        type DelayFn = fn(u32) -> u64;
+        let items: [(String, DelayFn); 2] =
+            [(account_key, calc_account_delay), (ip_key, calc_ip_delay)];
 
         if let Some(mut conn) = self.redis.clone() {
-            for key in keys {
+            for (key, delay_fn) in items {
                 let count: u32 = conn
                     .hincr(&key, "count", 1)
                     .await
                     .map_err(|e| SessionError::Unavailable(e.to_string()))?;
-                let delay = calc_delay(count);
+                let delay = delay_fn(count);
                 if delay > 0 {
                     let _: () = conn
                         .hset(&key, "blocked_until", now + delay)
@@ -386,22 +397,22 @@ impl SessionStore {
                     max_delay = max_delay.max(delay);
                 }
                 let _: () = conn
-                    .expire(&key, 3600)
+                    .expire(&key, 900)
                     .await
                     .map_err(|e| SessionError::Unavailable(e.to_string()))?;
             }
         } else {
             let mut map = self.memory_login_failures.write().await;
             map.retain(|_, v| v.expires_at > now);
-            for key in keys {
+            for (key, delay_fn) in items {
                 let entry = map.entry(key).or_insert(LoginFailureEntry {
                     count: 0,
                     blocked_until: 0,
-                    expires_at: now + 3600,
+                    expires_at: now + 900,
                 });
                 entry.count += 1;
-                entry.expires_at = now + 3600;
-                let delay = calc_delay(entry.count);
+                entry.expires_at = now + 900;
+                let delay = delay_fn(entry.count);
                 if delay > 0 {
                     entry.blocked_until = now + delay;
                     max_delay = max_delay.max(delay);
