@@ -286,14 +286,42 @@ async fn download(state: &AppState, url: Url) -> Option<Cover> {
         }
         bytes.extend_from_slice(&chunk);
     }
-    let mime = match image::guess_format(&bytes).ok()? {
+    let format = image::guess_format(&bytes).ok()?;
+    let fallback_mime = match format {
         image::ImageFormat::Jpeg => "image/jpeg",
         image::ImageFormat::Png => "image/png",
         image::ImageFormat::WebP => "image/webp",
         image::ImageFormat::Gif => "image/gif",
         _ => return None,
     };
-    Some((mime, Bytes::from(bytes)))
+
+    // Keep GIFs and already-compact covers as-is; downscale & compress oversized posters (e.g. 3.5MB raw)
+    if format == image::ImageFormat::Gif || bytes.len() <= 120 * 1024 {
+        return Some((fallback_mime, Bytes::from(bytes)));
+    }
+
+    let optimized = tokio::task::spawn_blocking(move || optimize_cover(bytes, fallback_mime))
+        .await
+        .ok()?;
+    Some(optimized)
+}
+
+fn optimize_cover(bytes: Vec<u8>, fallback_mime: &'static str) -> Cover {
+    let Ok(img) = image::load_from_memory(&bytes) else {
+        return (fallback_mime, Bytes::from(bytes));
+    };
+    let resized = if img.width() > 640 || img.height() > 900 {
+        img.resize(640, 900, image::imageops::FilterType::Triangle)
+    } else {
+        img
+    };
+    let rgb = resized.to_rgb8();
+    let mut out = Vec::with_capacity(64 * 1024);
+    let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 84);
+    if enc.encode_image(&rgb).is_ok() && !out.is_empty() && out.len() < bytes.len() {
+        return ("image/jpeg", Bytes::from(out));
+    }
+    (fallback_mime, Bytes::from(bytes))
 }
 
 async fn load_cover(state: &AppState, original: &str) -> Option<Cover> {
@@ -332,7 +360,7 @@ pub async fn anime_cover(
             (header::CONTENT_TYPE, mime),
             (
                 header::CACHE_CONTROL,
-                "public, max-age=3600, stale-if-error=86400",
+                "public, max-age=86400, stale-while-revalidate=86400, stale-if-error=86400",
             ),
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
         ],
