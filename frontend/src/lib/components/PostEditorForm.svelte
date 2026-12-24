@@ -5,6 +5,7 @@
 		createPost,
 		previewMarkdown,
 		updatePost,
+		uploadPublicMedia,
 		type PostPublic
 	} from '$lib/api/client';
 	import { auth } from '$lib/stores/auth.svelte';
@@ -22,8 +23,26 @@
 	let tab = $state<'write' | 'preview'>('write');
 	let previewHtml = $state('');
 	let loadingPreview = $state(false);
+	let uploading = $state(false);
 	let saving = $state(false);
 	let errorMsg = $state('');
+
+	async function handleImageUpload(event: Event) {
+		const input = event.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		if (!file) return;
+		uploading = true;
+		errorMsg = '';
+		try {
+			const res = await uploadPublicMedia(file);
+			content = `${content}${content.endsWith('\n') || !content ? '' : '\n'}![图片](${res.url})\n`;
+		} catch (err) {
+			errorMsg = err instanceof ApiError ? err.message : '图片上传失败';
+		} finally {
+			uploading = false;
+			input.value = '';
+		}
+	}
 
 	const categories = [
 		{ key: 'forum', label: '论坛闲聊' },
@@ -187,7 +206,19 @@
 						服务端实时预览
 					</button>
 				</div>
-				<span class="text-slate-400">支持 GFM 表格 / 代码块 / 删除线</span>
+				<div class="flex items-center gap-2">
+					<label class="cursor-pointer rounded-md bg-white px-2.5 py-1 font-medium text-slate-600 ring-1 ring-slate-200 hover:text-pink-600">
+						{uploading ? 'WebP 压缩上传中...' : '插入图片'}
+						<input
+							type="file"
+							accept="image/*,audio/mpeg,audio/wav,video/mp4"
+							onchange={handleImageUpload}
+							disabled={uploading}
+							class="hidden"
+						/>
+					</label>
+					<span class="hidden text-slate-400 sm:inline">自动 WebP 压缩</span>
+				</div>
 			</div>
 
 			{#if tab === 'write'}

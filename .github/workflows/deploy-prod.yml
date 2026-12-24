@@ -25,17 +25,21 @@ jobs:
         with:
           ref: ${{ inputs.deploy_ref || github.ref }}
 
-      - name: Install Rust toolchain
+      - name: Install Rust toolchain (static musl target)
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
 
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: backend -> target
 
-      - name: Build Rust release binary (Linux x86_64)
+      - name: Build static Rust release binary (Linux x86_64 musl)
         working-directory: backend
-        run: cargo build --release --bin amine-server
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools
+          CC_x86_64_unknown_linux_musl=musl-gcc cargo build --release --target x86_64-unknown-linux-musl --bin amine-server
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -65,7 +69,7 @@ jobs:
       - name: Stage release bundle
         run: |
           mkdir -p release_stage/static
-          cp backend/target/release/amine-server release_stage/amine-server
+          cp backend/target/x86_64-unknown-linux-musl/release/amine-server release_stage/amine-server
           chmod +x release_stage/amine-server
           cp -r frontend/build/* release_stage/static/
           cp deploy/Caddyfile release_stage/Caddyfile

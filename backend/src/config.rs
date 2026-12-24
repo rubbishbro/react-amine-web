@@ -28,6 +28,13 @@ pub struct AppConfig {
     pub email_code_debug: bool,
     pub qiniu_domain: String,
     pub r2_public_domain: String,
+    pub upload_dir: String,
+    pub private_dm_dir: String,
+    pub llm_base_url: String,
+    pub llm_api_key: String,
+    pub llm_model: String,
+    pub llm_mascot_name: String,
+    pub llm_mascot_max_tokens: u32,
     pub bangumi_api_base: String,
     pub bangumi_user_agent: String,
     pub bangumi_cache_seconds: u64,
@@ -111,6 +118,19 @@ impl AppConfig {
 
         let qiniu_domain = env::var("QINIU_DOMAIN").unwrap_or_default();
         let r2_public_domain = env::var("R2_PUBLIC_DOMAIN").unwrap_or_default();
+        let upload_dir = env::var("UPLOAD_DIR").unwrap_or_else(|_| "static/uploads".to_string());
+        let private_dm_dir =
+            env::var("PRIVATE_DM_DIR").unwrap_or_else(|_| "private/dm_upload".to_string());
+
+        let llm_base_url =
+            env::var("LLM_BASE_URL").unwrap_or_else(|_| "https://api.deepseek.com/v1".to_string());
+        let llm_api_key = env::var("LLM_API_KEY").unwrap_or_default();
+        let llm_model = env::var("LLM_MODEL").unwrap_or_else(|_| "deepseek-chat".to_string());
+        let llm_mascot_name = env::var("LLM_MASCOT_NAME").unwrap_or_else(|_| "小安".to_string());
+        let llm_mascot_max_tokens = env::var("LLM_MASCOT_MAX_TOKENS")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(1024);
 
         let bangumi_api_base =
             env::var("BANGUMI_API_BASE").unwrap_or_else(|_| "https://api.bgm.tv".to_string());
@@ -148,6 +168,13 @@ impl AppConfig {
             email_code_debug,
             qiniu_domain,
             r2_public_domain,
+            upload_dir,
+            private_dm_dir,
+            llm_base_url,
+            llm_api_key,
+            llm_model,
+            llm_mascot_name,
+            llm_mascot_max_tokens,
             bangumi_api_base,
             bangumi_user_agent,
             bangumi_cache_seconds,

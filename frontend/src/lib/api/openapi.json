@@ -9,6 +9,436 @@
     "version": "2.0.0"
   },
   "paths": {
+    "/api/v1/admin/activate": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "activate_admin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivateAdminRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Admin role activated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserMe"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid activation credentials"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "list_users",
+        "parameters": [
+          {
+            "name": "skip",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Admin user directory",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserMe"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{user_id}": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "get_user",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "description": "Target user ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Full user record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserMe"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "delete_user",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "description": "Target user ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "User deleted & sessions revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{user_id}/ban": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "ban_user",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "description": "Target user ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModerationReasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "User banned & all sessions revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserMe"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "unban_user",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "description": "Target user ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "User unbanned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserMe"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{user_id}/mute": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "mute_user",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "description": "Target user ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModerationReasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "User muted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserMe"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "unmute_user",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "description": "Target user ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "User unmuted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserMe"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{user_id}/role": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "set_user_role",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "description": "Target user ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetRoleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated user role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserMe"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{user_id}/title": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "set_user_title",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "description": "Target user ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetTitleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated user title",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserMe"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai/mascot/chat": {
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "operationId": "mascot_chat",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MascotChatRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Mascot AI reply",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MascotChatResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "LLM_API_KEY not configured"
+          }
+        }
+      }
+    },
+    "/api/v1/ai/mascot/info": {
+      "get": {
+        "tags": [
+          "ai"
+        ],
+        "operationId": "mascot_info",
+        "responses": {
+          "200": {
+            "description": "Mascot metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MascotInfoResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/anime/calendar": {
       "get": {
         "tags": [
@@ -741,6 +1171,52 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DmMessageOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dm_upload/download": {
+      "get": {
+        "tags": [
+          "upload"
+        ],
+        "operationId": "download_dm_attachment",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private DM attachment bytes"
+          },
+          "404": {
+            "description": "Not found or no permission"
+          }
+        }
+      }
+    },
+    "/api/v1/dm_upload/upload": {
+      "post": {
+        "tags": [
+          "upload"
+        ],
+        "operationId": "upload_dm_attachment",
+        "responses": {
+          "200": {
+            "description": "Uploaded private DM attachment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DmUploadResponse"
                 }
               }
             }
@@ -1586,6 +2062,26 @@
         }
       }
     },
+    "/api/v1/upload": {
+      "post": {
+        "tags": [
+          "upload"
+        ],
+        "operationId": "upload_public",
+        "responses": {
+          "200": {
+            "description": "Uploaded & optimized media URL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/users/me": {
       "get": {
         "tags": [
@@ -2047,6 +2543,21 @@
   },
   "components": {
     "schemas": {
+      "ActivateAdminRequest": {
+        "type": "object",
+        "required": [
+          "secret_key",
+          "current_password"
+        ],
+        "properties": {
+          "current_password": {
+            "type": "string"
+          },
+          "secret_key": {
+            "type": "string"
+          }
+        }
+      },
       "AnimeItem": {
         "type": "object",
         "required": [
@@ -2402,6 +2913,26 @@
           }
         }
       },
+      "DmUploadResponse": {
+        "type": "object",
+        "required": [
+          "attachment_id",
+          "key",
+          "url"
+        ],
+        "properties": {
+          "attachment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
       "EmailCodeSendRequest": {
         "type": "object",
         "required": [
@@ -2568,6 +3099,81 @@
           }
         }
       },
+      "MascotChatRequest": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MascotTurn"
+            }
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "MascotChatResponse": {
+        "type": "object",
+        "required": [
+          "name",
+          "reply"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "reply": {
+            "type": "string"
+          }
+        }
+      },
+      "MascotInfoResponse": {
+        "type": "object",
+        "required": [
+          "name",
+          "configured",
+          "greeting",
+          "capabilities"
+        ],
+        "properties": {
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "greeting": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "MascotTurn": {
+        "type": "object",
+        "required": [
+          "role",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "MessageResponse": {
         "type": "object",
         "required": [
@@ -2576,6 +3182,17 @@
         "properties": {
           "message": {
             "type": "string"
+          }
+        }
+      },
+      "ModerationReasonRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -3083,6 +3700,28 @@
           }
         }
       },
+      "SetRoleRequest": {
+        "type": "object",
+        "required": [
+          "is_superuser"
+        ],
+        "properties": {
+          "is_superuser": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SetTitleRequest": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "UnreadCountResponse": {
         "type": "object",
         "required": [
@@ -3092,6 +3731,26 @@
           "unread_count": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "UploadResponse": {
+        "type": "object",
+        "required": [
+          "url",
+          "size",
+          "mime_type"
+        ],
+        "properties": {
+          "mime_type": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "url": {
+            "type": "string"
           }
         }
       },
@@ -3326,8 +3985,20 @@
       "description": "Direct messages & WebSocket"
     },
     {
+      "name": "upload",
+      "description": "Media upload (auto-WebP) & private DM attachments"
+    },
+    {
       "name": "search",
       "description": "Keyword & #tag search"
+    },
+    {
+      "name": "ai",
+      "description": "Mascot AI chat"
+    },
+    {
+      "name": "admin",
+      "description": "Admin moderation & user management"
     },
     {
       "name": "anime",

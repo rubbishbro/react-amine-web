@@ -1,13 +1,16 @@
+pub mod admin;
 pub mod anime;
 pub mod auth;
 pub mod comments;
 pub mod dm;
 pub mod health;
 pub mod interact;
+pub mod mascot;
 pub mod notifications;
 pub mod posts;
 pub mod relations;
 pub mod search;
+pub mod upload;
 pub mod users;
 
 use axum::{
@@ -135,10 +138,35 @@ pub fn api_v1_router() -> Router<AppState> {
         .route("/dm/unread-count", get(dm::unread_count))
         .route("/dm/ws-ticket", post(dm::issue_ws_ticket))
         .route("/dm/ws/{user_id}", get(dm::ws_handler))
+        // Uploads (WebP auto-optimization & private DM attachments)
+        .route("/upload", post(upload::upload_public))
+        .route("/upload/", post(upload::upload_public))
+        .route("/dm_upload/upload", post(upload::upload_dm_attachment))
+        .route("/dm_upload/download", get(upload::download_dm_attachment))
         // Search
         .route("/search/posts", get(search::search_posts))
         .route("/search/users", get(search::search_users))
         .route("/search/all", get(search::search_all))
+        // Mascot AI
+        .route("/ai/mascot/info", get(mascot::mascot_info))
+        .route("/ai/mascot/chat", post(mascot::mascot_chat))
+        // Admin
+        .route("/admin/activate", post(admin::activate_admin))
+        .route("/admin/users", get(admin::list_users))
+        .route(
+            "/admin/users/{user_id}",
+            get(admin::get_user).delete(admin::delete_user),
+        )
+        .route("/admin/users/{user_id}/title", put(admin::set_user_title))
+        .route("/admin/users/{user_id}/role", put(admin::set_user_role))
+        .route(
+            "/admin/users/{user_id}/mute",
+            post(admin::mute_user).delete(admin::unmute_user),
+        )
+        .route(
+            "/admin/users/{user_id}/ban",
+            post(admin::ban_user).delete(admin::unban_user),
+        )
         // Anime schedule
         .route("/anime/calendar", get(anime::anime_calendar))
 }

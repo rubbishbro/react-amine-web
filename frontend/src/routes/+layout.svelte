@@ -3,6 +3,7 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import MascotWidget from '$lib/components/MascotWidget.svelte';
 	import { auth } from '$lib/stores/auth.svelte';
 
 	let { children } = $props();
@@ -73,6 +74,14 @@
 					>
 						通知
 					</a>
+					{#if auth.user.is_superuser}
+						<a
+							href="/admin"
+							class="rounded-lg px-2 py-1.5 text-xs font-medium text-pink-600 hover:bg-pink-50"
+						>
+							管理
+						</a>
+					{/if}
 					<a
 						href="/editor"
 						class="rounded-full bg-pink-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-pink-700"
@@ -107,4 +116,6 @@
 	<footer class="border-t border-slate-200/80 py-5 text-center text-xs text-slate-400">
 		Amine Web v2 · Svelte 5 + Rust Axum
 	</footer>
+
+	<MascotWidget />
 </div>

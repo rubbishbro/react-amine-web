@@ -23,6 +23,10 @@ export type AnnouncementOut = components['schemas']['AnnouncementOut'];
 export type DmMessageOut = components['schemas']['DmMessageOut'];
 export type DmThreadSummary = components['schemas']['DmThreadSummary'];
 export type WsTicketResponse = components['schemas']['WsTicketResponse'];
+export type UploadResponse = components['schemas']['UploadResponse'];
+export type MascotInfoResponse = components['schemas']['MascotInfoResponse'];
+export type MascotChatResponse = components['schemas']['MascotChatResponse'];
+export type MascotTurn = components['schemas']['MascotTurn'];
 
 const CSRF_COOKIE = 'aw_csrf_token';
 const REFRESH_LOCK_KEY = 'aw-refresh-lock';
@@ -447,4 +451,71 @@ export function recallDmMessage(messageId: number): Promise<DmMessageOut> {
 
 export function issueDmWsTicket(): Promise<WsTicketResponse> {
 	return apiJson<WsTicketResponse>('/api/v1/dm/ws-ticket', { method: 'POST' });
+}
+
+// --- Upload, Mascot & Admin ---
+
+export function uploadPublicMedia(file: File): Promise<UploadResponse> {
+	const form = new FormData();
+	form.append('file', file);
+	return apiJson<UploadResponse>('/api/v1/upload', {
+		method: 'POST',
+		body: form
+	});
+}
+
+export function fetchMascotInfo(): Promise<MascotInfoResponse> {
+	return apiJson<MascotInfoResponse>('/api/v1/ai/mascot/info');
+}
+
+export function chatWithMascot(
+	message: string,
+	history: MascotTurn[] = []
+): Promise<MascotChatResponse> {
+	return apiJson<MascotChatResponse>('/api/v1/ai/mascot/chat', {
+		method: 'POST',
+		body: JSON.stringify({ message, history })
+	});
+}
+
+export function adminListUsers(q = ''): Promise<UserMe[]> {
+	const qs = q.trim() ? `?q=${encodeURIComponent(q.trim())}` : '';
+	return apiJson<UserMe[]>(`/api/v1/admin/users${qs}`);
+}
+
+export function adminSetMute(userId: number, mute: boolean, reason = ''): Promise<UserMe> {
+	return apiJson<UserMe>(`/api/v1/admin/users/${userId}/mute`, {
+		method: mute ? 'POST' : 'DELETE',
+		body: mute ? JSON.stringify({ reason }) : undefined
+	});
+}
+
+export function adminSetBan(userId: number, ban: boolean, reason = ''): Promise<UserMe> {
+	return apiJson<UserMe>(`/api/v1/admin/users/${userId}/ban`, {
+		method: ban ? 'POST' : 'DELETE',
+		body: ban ? JSON.stringify({ reason }) : undefined
+	});
+}
+
+export function adminSetTitle(userId: number, title: string): Promise<UserMe> {
+	return apiJson<UserMe>(`/api/v1/admin/users/${userId}/title`, {
+		method: 'PUT',
+		body: JSON.stringify({ title })
+	});
+}
+
+export function adminCreateAnnouncement(
+	title: string,
+	content: string
+): Promise<AnnouncementOut> {
+	return apiJson<AnnouncementOut>('/api/v1/notifications/announcements', {
+		method: 'POST',
+		body: JSON.stringify({ title, content })
+	});
+}
+
+export function adminDeleteAnnouncement(id: number): Promise<{ message: string }> {
+	return apiJson<{ message: string }>(`/api/v1/notifications/announcements/${id}`, {
+		method: 'DELETE'
+	});
 }
