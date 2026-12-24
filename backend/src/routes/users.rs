@@ -42,10 +42,6 @@ pub struct UserMe {
 pub struct UserPublic {
     pub id: i32,
     pub username: String,
-    #[serde(rename = "userSchool")]
-    pub user_school: Option<String>,
-    #[serde(rename = "userClass")]
-    pub user_class: Option<String>,
     pub is_superuser: bool,
     pub title: Option<String>,
     pub avatar_url: Option<String>,
@@ -97,8 +93,6 @@ impl From<UserRow> for UserPublic {
         Self {
             id: u.id,
             username: u.username,
-            user_school: u.user_school,
-            user_class: u.user_class,
             is_superuser: u.is_superuser,
             title: u.title,
             avatar_url: u.avatar_url,

@@ -1427,8 +1427,12 @@ export interface components {
         };
         SearchAllResponse: {
             is_tag_search: boolean;
+            /** Format: int64 */
+            post_total: number;
             posts: components["schemas"]["PostPublic"][];
             query: string;
+            /** Format: int64 */
+            user_total: number;
             users: components["schemas"]["UserPublic"][];
         };
         SendMessageRequest: {
@@ -1489,15 +1493,21 @@ export interface components {
             id: number;
             is_superuser: boolean;
             title?: string | null;
-            userClass?: string | null;
-            userSchool?: string | null;
             username: string;
         };
         UserRelationStats: {
             /** Format: int64 */
+            favorites: number;
+            /** Format: int64 */
             follower_count: number;
             /** Format: int64 */
             following_count: number;
+            /** Format: int64 */
+            likes: number;
+            /** Format: int64 */
+            post_count: number;
+            /** Format: int64 */
+            views: number;
         };
         WsTicketResponse: {
             /** Format: int64 */
@@ -2909,6 +2919,8 @@ export interface operations {
                 limit?: number;
                 category?: string | null;
                 author_id?: number | null;
+                /** @description Sort strictly by publication date instead of prioritizing pinned posts. */
+                latest?: boolean;
             };
             header?: never;
             path?: never;
@@ -3156,6 +3168,8 @@ export interface operations {
         parameters: {
             query: {
                 q: string;
+                post_skip?: number;
+                user_skip?: number;
                 post_limit?: number;
                 user_limit?: number;
             };
@@ -3651,7 +3665,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Follower and following counts */
+            /** @description Follow counts and totals for all published posts */
             200: {
                 headers: {
                     [name: string]: unknown;

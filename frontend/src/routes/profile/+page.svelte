@@ -103,8 +103,12 @@
 	}
 
 	async function handleLogout() {
-		await auth.logout();
-		await goto('/');
+		try {
+			await auth.logout();
+			await goto('/');
+		} catch {
+			errorMsg = '退出登录失败，请检查网络后重试。';
+		}
 	}
 </script>
 
@@ -246,7 +250,7 @@
 
 			<div class="grid gap-4 sm:grid-cols-2">
 				<label class="block text-sm">
-					<span class="font-semibold text-slate-700">学校</span>
+					<span class="font-semibold text-slate-700">学校（不公开）</span>
 					<input
 						bind:value={userSchool}
 						maxlength={200}
@@ -256,7 +260,7 @@
 				</label>
 
 				<label class="block text-sm">
-					<span class="font-semibold text-slate-700">班级</span>
+					<span class="font-semibold text-slate-700">班级（不公开）</span>
 					<input
 						bind:value={userClass}
 						maxlength={100}

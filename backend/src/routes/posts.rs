@@ -62,6 +62,9 @@ pub struct ListPostsQuery {
     pub limit: i64,
     pub category: Option<String>,
     pub author_id: Option<i32>,
+    /// Sort strictly by publication date instead of prioritizing pinned posts.
+    #[serde(default)]
+    pub latest: bool,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -249,7 +252,7 @@ pub async fn list_posts(
     State(state): State<AppState>,
     Query(query): Query<ListPostsQuery>,
 ) -> Result<Json<PostPage>, AppError> {
-    let skip = query.skip.clamp(0, 10_000);
+    let skip = query.skip.max(0);
     let limit = query.limit.clamp(1, 100);
     let category = query
         .category
@@ -259,11 +262,12 @@ pub async fn list_posts(
         .map(ToOwned::to_owned);
 
     let cache_key = format!(
-        "feed:{}:{}:{}:{}",
+        "feed:{}:{}:{}:{:?}:{}",
         skip,
         limit,
         category.as_deref().unwrap_or(""),
-        query.author_id.unwrap_or(0)
+        query.author_id,
+        query.latest
     );
     if let Some(cached) = state.feed_cache.get(&cache_key).await {
         return Ok(Json((*cached).clone()));
@@ -291,7 +295,9 @@ pub async fn list_posts(
         WHERE p.is_published = TRUE
           AND ($1::text IS NULL OR p.category = $1)
           AND ($2::int IS NULL OR p.author_id = $2)
-        ORDER BY p.is_pinned DESC, p.pinned_at DESC NULLS LAST, p.created_at DESC
+        ORDER BY CASE WHEN NOT $5 THEN p.is_pinned END DESC,
+                 CASE WHEN NOT $5 THEN p.pinned_at END DESC NULLS LAST,
+                 p.created_at DESC, p.id DESC
         OFFSET $3 LIMIT $4
         "#,
     )
@@ -299,6 +305,7 @@ pub async fn list_posts(
     .bind(query.author_id)
     .bind(skip)
     .bind(limit)
+    .bind(query.latest)
     .fetch_all(pool)
     .await?;
 
@@ -323,10 +330,12 @@ pub async fn list_posts(
         limit,
     };
 
-    state
-        .feed_cache
-        .insert(cache_key, Arc::new(page.clone()))
-        .await;
+    if skip == 0 || skip < total {
+        state
+            .feed_cache
+            .insert(cache_key, Arc::new(page.clone()))
+            .await;
+    }
     Ok(Json(page))
 }
 

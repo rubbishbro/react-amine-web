@@ -389,12 +389,19 @@ pub async fn refresh_session(State(state): State<AppState>, jar: CookieJar) -> R
         .map(|c| c.value().to_string())
         .unwrap_or_default();
 
-    let session = match state.sessions.rotate(&refresh_token).await {
-        Ok(s) => s,
-        Err(err) => {
+    // Complete fallible reads before consuming the browser's single-use token.
+    let sid = SessionStore::refresh_sid(&refresh_token);
+    let user_id = match state.sessions.session_owner(sid).await {
+        Ok(Some(id)) => id,
+        Ok(None) => {
             let cleared = clear_session_cookies(jar, &state.config);
-            return (cleared, map_session_err(err)).into_response();
+            return (
+                cleared,
+                AppError::Unauthorized("Refresh session is invalid".into()),
+            )
+                .into_response();
         }
+        Err(err) => return map_session_err(err).into_response(),
     };
 
     let Some(pool) = state.db.as_ref() else {
@@ -411,21 +418,32 @@ pub async fn refresh_session(State(state): State<AppState>, jar: CookieJar) -> R
         WHERE id = $1
         "#,
     )
-    .bind(session.user_id)
+    .bind(user_id)
     .fetch_optional(pool)
     .await
     {
-        Ok(Some(u)) if u.is_active && !u.is_banned => u,
-        Ok(_) => {
-            let _ = state.sessions.revoke(&session.sid).await;
-            let cleared = clear_session_cookies(jar, &state.config);
+        Ok(user) => user,
+        Err(err) => return AppError::Database(err).into_response(),
+    };
+    let session = match state.sessions.rotate(&refresh_token).await {
+        Ok(s) => s,
+        Err(err @ SessionError::Unavailable(_)) => return map_session_err(err).into_response(),
+        Err(err) => {
             return (
-                cleared,
-                AppError::Unauthorized("Refresh session is invalid".into()),
+                clear_session_cookies(jar, &state.config),
+                map_session_err(err),
             )
                 .into_response();
         }
-        Err(err) => return AppError::Database(err).into_response(),
+    };
+    let Some(user) = user.filter(|u| u.id == session.user_id && u.is_active && !u.is_banned) else {
+        let _ = state.sessions.revoke(&session.sid).await;
+        let cleared = clear_session_cookies(jar, &state.config);
+        return (
+            cleared,
+            AppError::Unauthorized("Refresh session is invalid".into()),
+        )
+            .into_response();
     };
 
     match attach_session_cookies(jar, &state.config, &session) {

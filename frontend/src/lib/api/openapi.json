@@ -1821,6 +1821,15 @@
               ],
               "format": "int32"
             }
+          },
+          {
+            "name": "latest",
+            "in": "query",
+            "description": "Sort strictly by publication date instead of prioritizing pinned posts.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -2104,6 +2113,24 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "post_skip",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "user_skip",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
             }
           },
           {
@@ -2767,7 +2794,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Follower and following counts",
+            "description": "Follow counts and totals for all published posts",
             "content": {
               "application/json": {
                 "schema": {
@@ -4061,6 +4088,8 @@
       "SearchAllResponse": {
         "type": "object",
         "required": [
+          "post_total",
+          "user_total",
           "posts",
           "users",
           "query",
@@ -4070,6 +4099,10 @@
           "is_tag_search": {
             "type": "boolean"
           },
+          "post_total": {
+            "type": "integer",
+            "format": "int64"
+          },
           "posts": {
             "type": "array",
             "items": {
@@ -4078,6 +4111,10 @@
           },
           "query": {
             "type": "string"
+          },
+          "user_total": {
+            "type": "integer",
+            "format": "int64"
           },
           "users": {
             "type": "array",
@@ -4308,18 +4345,6 @@
               "null"
             ]
           },
-          "userClass": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "userSchool": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "username": {
             "type": "string"
           }
@@ -4329,14 +4354,34 @@
         "type": "object",
         "required": [
           "follower_count",
-          "following_count"
+          "following_count",
+          "post_count",
+          "views",
+          "likes",
+          "favorites"
         ],
         "properties": {
+          "favorites": {
+            "type": "integer",
+            "format": "int64"
+          },
           "follower_count": {
             "type": "integer",
             "format": "int64"
           },
           "following_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "likes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "post_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "views": {
             "type": "integer",
             "format": "int64"
           }

@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { page } from '$app/state';
+	import Pagination from '$lib/components/Pagination.svelte';
+	import { postLink } from '$lib/pagination';
 	import { goto } from '$app/navigation';
 	import type { PageData } from './$types';
 	import { getCategoryStyle } from '$lib/config/categories';
@@ -30,7 +33,7 @@
 			bind:value={queryInput}
 			type="search"
 			placeholder="输入关键词，或以 # 开头搜索标签（如 #新番）"
-			class="amine-input flex-1 rounded-2xl px-4 py-2.5 text-sm"
+			class="amine-input min-w-0 flex-1 rounded-2xl px-4 py-2.5 text-sm"
 		/>
 		<button
 			type="submit"
@@ -50,7 +53,7 @@
 				<div class="space-y-3">
 					<h2 class="flex items-center gap-2 text-sm font-extrabold text-slate-800">
 						<span class="h-4 w-1 rounded-full bg-sky-400"></span>
-						<span>匹配用户 ({data.result.users.length})</span>
+						<span>匹配用户 ({data.result.user_total})</span>
 					</h2>
 					<div class="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
 						{#each data.result.users as u (u.id)}
@@ -74,14 +77,15 @@
 							</a>
 						{/each}
 					</div>
+					<Pagination total={data.result.user_total} limit={data.userLimit} label="搜索用户分页" param="users" />
 				</div>
 			{/if}
 
-			<div class="space-y-3">
+			<div id="search-posts" class="scroll-mt-36 space-y-3">
 				<h2 class="flex items-center gap-2 text-sm font-extrabold text-slate-800">
 					<span class="h-4 w-1 rounded-full bg-[#FF6B93]"></span>
 					<span>
-						{data.result.is_tag_search ? '标签匹配帖子' : '匹配帖子'} ({data.result.posts.length})
+						{data.result.is_tag_search ? '标签匹配帖子' : '匹配帖子'} ({data.result.post_total})
 					</span>
 				</h2>
 				{#if data.result.posts.length === 0}
@@ -91,7 +95,7 @@
 				{:else}
 					<div class="grid gap-3.5">
 						{#each data.result.posts as post (post.id)}
-							<a href="/post/{post.id}" class="amine-post-card group block p-5">
+							<a href={postLink(post.id, page.url)} class="amine-post-card group block p-5">
 								<div class="mb-2 flex items-center justify-between gap-2">
 									{#if post.category}
 										<span
@@ -121,6 +125,7 @@
 							</a>
 						{/each}
 					</div>
+					<Pagination total={data.result.post_total} limit={data.postLimit} label="搜索帖子分页" anchor="#search-posts" />
 				{/if}
 			</div>
 		</div>

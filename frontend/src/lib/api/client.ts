@@ -98,26 +98,34 @@ export class ApiError extends Error {
 	}
 }
 
-async function doRefresh(customFetch: typeof fetch): Promise<void> {
+async function doRefresh(customFetch: typeof fetch, originalCsrf: string): Promise<void> {
 	if (refreshPromise) return refreshPromise;
 
+	const rotate = async () => {
+		const csrf = readCookie(CSRF_COOKIE);
+		// Another request or tab already rotated the cookies while we were waiting.
+		if (csrf !== originalCsrf) return;
+		const headers = new Headers();
+		if (csrf) headers.set('X-CSRF-Token', csrf);
+		const res = await customFetch('/api/v1/auth/refresh', {
+			method: 'POST',
+			headers,
+			credentials: 'include'
+		});
+		if (res.status === 401) throw new ApiError('登录状态已过期，请重新登录', 401);
+		if (!res.ok) throw new ApiError('暂时无法刷新登录状态，请稍后重试', res.status);
+	};
+
 	const run = async () => {
+		if (typeof navigator !== 'undefined' && navigator.locks) {
+			return navigator.locks.request(REFRESH_LOCK_KEY, rotate);
+		}
 		if (!takeRefreshLock()) {
 			await waitRefreshLockGone();
-			if (!takeRefreshLock()) return;
+			if (!takeRefreshLock()) throw new ApiError('登录状态正在刷新，请稍后重试', 503);
 		}
 		try {
-			const headers = new Headers();
-			const csrf = readCookie(CSRF_COOKIE);
-			if (csrf) headers.set('X-CSRF-Token', csrf);
-			const res = await customFetch('/api/v1/auth/refresh', {
-				method: 'POST',
-				headers,
-				credentials: 'include'
-			});
-			if (!res.ok) {
-				throw new ApiError('登录状态已过期，请重新登录', res.status);
-			}
+			await rotate();
 		} finally {
 			releaseRefreshLock();
 		}
@@ -156,20 +164,21 @@ export async function apiJson<T>(
 		});
 	};
 
+	const originalCsrf = readCookie(CSRF_COOKIE);
 	let res = await execute();
 	const isAuthRoute = /\/api\/v1\/auth\/(?:login|refresh|register-email|password-reset)$/.test(
 		path
 	);
 	if (res.status === 401 && retryAuth && !isAuthRoute) {
 		try {
-			await doRefresh(customFetch);
-			res = await execute();
+			await doRefresh(customFetch, originalCsrf);
 		} catch (err) {
-			if (typeof window !== 'undefined') {
+			if (typeof window !== 'undefined' && err instanceof ApiError && err.status === 401) {
 				window.dispatchEvent(new CustomEvent('aw:session-expired'));
 			}
 			throw err;
 		}
+		res = await execute();
 	}
 
 	if (!res.ok) {
@@ -192,7 +201,7 @@ export async function apiJson<T>(
 // --- Posts & Markdown ---
 
 export function fetchPosts(
-	params: { skip?: number; limit?: number; category?: string; author_id?: number } = {},
+	params: { skip?: number; limit?: number; category?: string; author_id?: number; latest?: boolean } = {},
 	customFetch: typeof fetch = fetch
 ): Promise<PostPage> {
 	const qs = new URLSearchParams();
@@ -200,6 +209,7 @@ export function fetchPosts(
 	if (params.limit) qs.set('limit', String(params.limit));
 	if (params.category) qs.set('category', params.category);
 	if (params.author_id) qs.set('author_id', String(params.author_id));
+	if (params.latest) qs.set('latest', 'true');
 	const suffix = qs.toString() ? `?${qs.toString()}` : '';
 	return apiJson<PostPage>(`/api/v1/posts${suffix}`, {}, customFetch);
 }
@@ -293,8 +303,13 @@ export function fetchMyPostInteraction(
 
 // --- Search & Anime ---
 
-export function searchAll(q: string, customFetch: typeof fetch = fetch): Promise<SearchAllResponse> {
+export function searchAll(
+	q: string,
+	customFetch: typeof fetch = fetch,
+	paging?: { post_skip: number; post_limit: number; user_skip: number; user_limit: number }
+): Promise<SearchAllResponse> {
 	const qs = new URLSearchParams({ q });
+	for (const [key, value] of Object.entries(paging ?? {})) qs.set(key, String(value));
 	return apiJson<SearchAllResponse>(`/api/v1/search/all?${qs.toString()}`, {}, customFetch);
 }
 

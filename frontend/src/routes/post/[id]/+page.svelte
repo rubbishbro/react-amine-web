@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { page } from '$app/state';
+	import { returnLink } from '$lib/pagination';
 	import { goto } from '$app/navigation';
 	import type { PageData } from './$types';
 	import {
@@ -19,6 +21,9 @@
 	import { auth } from '$lib/stores/auth.svelte';
 
 	let { data }: { data: PageData } = $props();
+
+	let back = $derived(returnLink(page.url));
+	let backLabel = $derived(back.startsWith('/user/') ? '返回个人主页' : back.startsWith('/search') ? '返回搜索结果' : '返回帖子列表');
 
 	let post = $state<PageData['post']>(null);
 	let comments = $state<CommentWithAuthor[]>([]);
@@ -138,7 +143,7 @@
 		if (!post || !confirm('确认删除这篇帖子吗？删除后无法恢复。')) return;
 		try {
 			await deletePost(post.id);
-			await goto('/');
+			await goto(back);
 		} catch (err) {
 			actionError = err instanceof ApiError ? err.message : '删除失败';
 		}
@@ -210,10 +215,10 @@
 	<div class="amine-surface mx-auto max-w-2xl p-10 text-center">
 		<p class="text-sm text-slate-500">{data.error ?? '帖子不存在'}</p>
 		<a
-			href="/"
+			href={back}
 			class="amine-btn-primary mt-4 inline-block rounded-full px-5 py-2 text-xs font-bold"
 		>
-			返回社区首页
+			{backLabel}
 		</a>
 	</div>
 {:else}
@@ -229,11 +234,11 @@
 			<!-- Top Navigation & Manage Bar -->
 			<div class="mb-5 flex flex-wrap items-center justify-between gap-2 text-xs">
 				<a
-					href="/"
+					href={back}
 					class="inline-flex items-center gap-1 rounded-full bg-[#FFF0F5] px-3 py-1 font-bold text-[#F04E7C] transition hover:bg-pink-100"
 				>
 					<span>←</span>
-					<span>返回社区</span>
+					<span>{backLabel}</span>
 				</a>
 
 				{#if canManagePost}
@@ -269,7 +274,7 @@
 				<div class="flex flex-wrap items-center gap-2">
 					{#if post.category}
 						<a
-							href="/?category={encodeURIComponent(post.category)}"
+							href="/posts?category={encodeURIComponent(post.category)}"
 							style="background:{getCategoryStyle(post.category).bg};color:{getCategoryStyle(post.category).text}"
 							class="rounded-lg px-2.5 py-0.5 text-xs font-bold transition hover:opacity-90"
 						>

@@ -165,6 +165,11 @@ impl SessionStore {
             .is_some_and(|s| s.user_id == user_id))
     }
 
+    // Read-only lookup for the account check. Only rotate() can authorize a refresh.
+    pub(crate) async fn session_owner(&self, sid: &str) -> Result<Option<i32>, SessionError> {
+        Ok(self.get_session(sid).await?.map(|s| s.user_id))
+    }
+
     pub async fn verify_csrf(&self, sid: &str, csrf_token: &str) -> Result<bool, SessionError> {
         if csrf_token.is_empty() {
             return Ok(false);

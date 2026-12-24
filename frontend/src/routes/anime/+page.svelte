@@ -1,40 +1,14 @@
 <script lang="ts">
 	import type { PageData } from './$types';
+	import AnimeCard from '$lib/components/AnimeCard.svelte';
+	import { broadcastDay } from '$lib/anime';
 
 	let { data }: { data: PageData } = $props();
 
-	// Default to today's weekday (Bangumi: 1=Mon .. 7=Sun -> index 0..6)
-	function todayWeekdayIndex(days: PageData['days']): number {
-		const jsDay = new Date().getDay(); // 0=Sun..6=Sat
-		const bgmId = jsDay === 0 ? 7 : jsDay;
-		const found = days.findIndex((d) => d.weekday_id === bgmId);
-		return found >= 0 ? found : 0;
-	}
-
 	let selectedIdx = $state<number | null>(null);
-	let todayIdx = $derived(todayWeekdayIndex(data.days));
-	let activeDay = $derived(selectedIdx ?? todayIdx);
+	let todayIdx = $derived(data.days.findIndex((day) => day.weekday_id === broadcastDay()));
+	let activeDay = $derived(selectedIdx ?? Math.max(0, todayIdx));
 	let currentDay = $derived(data.days[activeDay] ?? null);
-
-	// Track landscape 16:9 covers so we use object-contain over a blurred backdrop instead of cropping title text
-	let wideCovers = $state<Record<string, boolean>>({});
-	let failedCovers = $state<Record<string, boolean>>({});
-
-	function coverKeyOf(item: { id?: number | null; name?: string | null }): string {
-		return String(item.id ?? item.name ?? '');
-	}
-
-	function isWideCover(item: { id?: number | null; name?: string | null }): boolean {
-		return Boolean(wideCovers[coverKeyOf(item)]);
-	}
-
-	function handleCoverLoad(item: { id?: number | null; name?: string | null }, event: Event) {
-		const key = coverKeyOf(item);
-		const img = event.currentTarget as HTMLImageElement;
-		if (img.naturalWidth > img.naturalHeight * 1.05 && !wideCovers[key]) {
-			wideCovers = { ...wideCovers, [key]: true };
-		}
-	}
 </script>
 
 <svelte:head>
@@ -100,66 +74,7 @@
 			{#key activeDay}
 				<div class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
 					{#each currentDay.items as item, idx (item.id ?? item.name)}
-						<a
-							href={item.url}
-							target="_blank"
-							rel="noopener noreferrer"
-							style="--stagger:{idx}"
-							class="amine-post-card amine-card-enter group flex flex-col overflow-hidden"
-						>
-							<div class="relative aspect-[3/4] w-full overflow-hidden bg-slate-100">
-								{#if item.image && !failedCovers[coverKeyOf(item)]}
-									{#if isWideCover(item)}
-										<img
-											src={item.image}
-											alt=""
-											aria-hidden="true"
-											referrerpolicy="no-referrer"
-											class="absolute inset-0 h-full w-full scale-110 object-cover opacity-55 blur-md"
-										/>
-									{/if}
-									<img
-										src={item.image}
-										alt={item.name_cn}
-										loading={idx < 4 ? 'eager' : 'lazy'}
-										fetchpriority={idx < 4 ? 'high' : 'auto'}
-										decoding="async"
-										referrerpolicy="no-referrer"
-										onload={(e) => handleCoverLoad(item, e)}
-										onerror={() => (failedCovers[coverKeyOf(item)] = true)}
-										class="relative z-10 h-full w-full transition-transform duration-300 group-hover:scale-[1.04] {isWideCover(item)
-											? 'object-contain p-1.5 drop-shadow-sm'
-											: 'object-cover'}"
-									/>
-								{:else}
-									<div class="flex h-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-pink-50 to-sky-100 p-4 text-center">
-										<span class="line-clamp-3 text-sm font-bold text-slate-700">{item.name_cn}</span>
-										<span class="text-xs text-slate-500">暂无封面</span>
-									</div>
-								{/if}
-
-								{#if item.score}
-									<span class="absolute top-2.5 right-2.5 z-20 rounded-full bg-slate-900/75 px-2.5 py-0.5 text-[11px] font-bold text-amber-300 shadow-xs backdrop-blur-xs">
-										★ {item.score.toFixed(1)}
-									</span>
-								{/if}
-							</div>
-
-							<div class="flex flex-1 flex-col p-3.5">
-								<h2 class="line-clamp-2 text-[13px] font-bold leading-snug text-slate-800 transition-colors group-hover:text-[#F04E7C]">
-									{item.name_cn}
-								</h2>
-								{#if item.name && item.name !== item.name_cn}
-									<p class="mt-1 line-clamp-1 text-[11px] text-slate-400">{item.name}</p>
-								{/if}
-								<div class="mt-auto flex items-center justify-between pt-2.5 text-[11px]">
-									<span class="font-medium text-sky-600">{item.air_date || '热播中'}</span>
-									<span class="text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-[#F04E7C]">
-										详情 →
-									</span>
-								</div>
-							</div>
-						</a>
+						<AnimeCard {item} {idx} />
 					{/each}
 				</div>
 			{/key}
@@ -171,7 +86,7 @@
 			<div class="flex items-center justify-between">
 				<h2 class="text-base font-extrabold text-slate-800">💬 社团新番讨论</h2>
 				<a
-					href="/?category={encodeURIComponent('季度新番')}"
+					href="/posts?category={encodeURIComponent('季度新番')}"
 					class="text-xs font-semibold text-[#F04E7C] hover:underline"
 				>
 					查看全部 →
