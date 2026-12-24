@@ -1,184 +1,114 @@
-# Amine Web - 动漫社区平台
+# E=mc² 动漫社社区平台（Amine Web v2）
 
 <div align="center">
 
-**一个现代化的动漫主题社区平台**
+**辽宁省实验中学（LNSY）E=mc² 动漫社高性能社区平台**
 
-[English](#english) | [中文](#chinese)
+线上访问：[www.lnssy-cykj.online](https://www.lnssy-cykj.online) · [贡献指南](./CONTRIBUTING.md) · [旧版归档 (`history` 分支)](../../tree/history)
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![React](https://img.shields.io/badge/React-18.x-blue.svg)](https://reactjs.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.128-green.svg)](https://fastapi.tiangolo.com/)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-14-blue.svg)](https://www.postgresql.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+[![Svelte 5](https://img.shields.io/badge/Svelte-5-ff3e00.svg)](https://svelte.dev/)
+[![Rust](https://img.shields.io/badge/Rust-Axum%200.8-dea584.svg)](https://github.com/tokio-rs/axum)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-14-336791.svg)](https://www.postgresql.org/)
 
 </div>
 
 ---
 
-<a name="chinese"></a>
-
 ## 📖 项目简介
 
-本项目是由 **辽宁省实验中学动漫社的同学们** 开发的开源社区平台，致力于为动漫爱好者提供一个分享创作、交流想法的空间。
+本项目由 **辽宁省实验中学 E=mc² 动漫社** 同学共同开发与维护，服务于社团日常番剧讨论、同人创作、活动发布、即时私信与个人主页展示。
 
-### ✨ 核心特性
+**v2 架构全面重构**（由原 React + FastAPI 跨源部署升级为 **Svelte 5 + Rust Axum 单域全栈**），专为 **2C4G 轻量香港 VPS** 极致优化：
 
-- 🎨 **内容创作** - 支持 Markdown 编辑，丰富的排版功能
-- 🖼️ **媒体支持** - 图片上传、音频分享
-- 👥 **社交互动** - 点赞、收藏、评论、关注
-- 🔐 **安全认证** - JWT 身份验证，密码加密存储
-- 🏷️ **标签系统** - 灵活的内容分类和搜索
-- 📱 **响应式设计** - 适配多种设备尺寸
+- ⚡ **极速首屏与切页体验**：Svelte 5 静态编译产物 + Gzip/Brotli 预压缩，入口包 ~3.5 KB gzip，接入原生 View Transitions API 与吸顶毛玻璃导航。
+- 🦀 **毫秒级低内存 Rust 后端**：Axum + Tokio + SQLx + Moka 内存缓存，线上常驻内存 **~10 MB RSS**，热接口响应 **< 2 ms**。
+- 🔐 **生产级账号安全**：Argon2id（平滑升级旧 bcrypt 哈希）、HttpOnly Cookie 双令牌轮换 + 刷新重放检测、Redis 限流、CSRF 防护。
+- 🖼️ **自动媒体优化**：上传图片在服务端纯 Rust 自动转码压缩为 WebP；Markdown 正文与个人简介服务端预渲染（`pulldown-cmark` + `ammonia` 防 XSS）。
+- 📺 **高清季度新番表**：接入 Bangumi 番组计划高清封面 + 服务端 Moka 缓存，支持横图自适应防裁切与按日秒切。
+- 💬 **实时私信与站娘助手**：基于 Tokio 内存 Hub 与一次性 Ticket 的 WebSocket 实时私信（支持撤回）及悬浮 AI 站娘小安。
 
-### 🛠️ 技术栈
-
-**前端**
-- React 18 + React Router
-- Vite (构建工具)
-- Markdown 渲染支持
-- CSS Modules
-
-**后端**
-- FastAPI (异步 Web 框架)
-- SQLModel + PostgreSQL (数据持久化)
-- JWT 认证
-- Passlib + Bcrypt (密码加密)
-
-### 📦 项目结构
-
-```
-react-amine-web/
-├── Amine-Web-react/     # 前端 React 应用
-│   ├── src/
-│   │   ├── pages/       # 页面组件
-│   │   ├── components/  # 可复用组件
-│   │   └── services/    # API 服务
-│   └── public/          # 静态资源
-│
-└── Amine-Web-fastapi/   # 后端 FastAPI 服务
-    ├── app/
-    │   ├── api/         # API 路由
-    │   ├── models/      # 数据库模型
-    │   ├── crud/        # 数据库操作
-    │   └── core/        # 核心配置
-    └── static/          # 上传文件存储
-```
-
-### 🚀 快速开始
-
-#### 前端
-
-```bash
-cd Amine-Web-react
-npm install
-npm run dev
-```
-
-访问 http://localhost:5173
-
-#### 后端
-
-```bash
-cd Amine-Web-fastapi
-conda activate web  # 或使用你的 Python 环境
-uvicorn app.main:app --reload
-```
-
-API 文档：http://localhost:8000/docs
-
-详细文档请查看：
-- [前端 README](./Amine-Web-react/README.md)
-- [后端 README](./Amine-Web-fastapi/README.md)
-
-### 👥 开发团队
-
-**核心开发者**
-- [@rubbishbro](https://github.com/rubbishbro) - 项目负责人/后端开发
-- [@Lilizi-ovo](https://github.com/Lilizi-ovo) - 前端开发
-- [@kondaidaidaisuki-dot](https://github.com/kondaidaidaisuki-dot) - 前端开发
-
-### 📝 贡献指南
-
-欢迎提交 Pull Request！请确保：
-1. 代码风格符合项目规范
-2. 提交前进行充分测试
-3. 提供清晰的 commit message
-
-### 📄 开源协议
-
-本项目采用 [MIT License](./LICENSE) 开源协议。
+> 注：v1 旧版 React + FastAPI 代码及完整提交记录已归档保留在 [`history`](../../tree/history) 分支。
 
 ---
 
-<a name="english"></a>
+## 🛠️ 技术栈
 
-## 📖 About
+| 层级 | 技术选型 |
+| --- | --- |
+| **前端** | Svelte 5 + SvelteKit（TypeScript、`adapter-static`）、Tailwind CSS v4、`openapi-typescript` |
+| **后端** | Rust（Axum 0.8 + Tokio + SQLx + Moka + `utoipa` OpenAPI + `pulldown-cmark` + `ammonia` + `image`） |
+| **数据与缓存** | PostgreSQL 14 + Redis 7 + 进程内 Moka TTL 缓存 |
+| **边缘与部署** | Cloudflare（HTTP/3 + Brotli）→ Nginx（HTTP/2 + `gzip_static`）→ systemd 单静态 musl 二进制 |
+| **CI / CD** | GitHub Actions（前后端自动检测、OpenAPI 同步校验、首屏包体积门禁、静态 musl 原子热部署与失败自动回滚） |
 
-This project is an open-source community platform developed by **students from liaoning province shiyan high school amine club**, dedicated to providing anime enthusiasts with a space to share creations and exchange ideas.
+---
 
-### ✨ Key Features
+## 📦 目录结构
 
-- 🎨 **Content Creation** - Markdown editor with rich formatting
-- 🖼️ **Media Support** - Image upload, audio sharing
-- 👥 **Social Interaction** - Like, favorite, comment, follow
-- 🔐 **Secure Authentication** - JWT-based auth with encrypted passwords
-- 🏷️ **Tag System** - Flexible content categorization and search
-- 📱 **Responsive Design** - Adapts to various screen sizes
-
-### 🛠️ Tech Stack
-
-**Frontend**
-- React 18 + React Router
-- Vite (Build Tool)
-- Markdown Rendering
-- CSS Modules
-
-**Backend**
-- FastAPI (Async Web Framework)
-- SQLModel + PostgreSQL (Data Persistence)
-- JWT Authentication
-- Passlib + Bcrypt (Password Hashing)
-
-### 🚀 Quick Start
-
-#### Frontend
-
-```bash
-cd Amine-Web-react
-npm install
-npm run dev
+```text
+react-amine-web/
+├── backend/              # Rust 后端服务（Axum + SQLx + utoipa）
+│   ├── src/
+│   │   ├── routes/       # 15 个业务路由模块（认证/帖子/评论/私信/新番/管理等）
+│   │   └── bin/          # export-openapi 类型导出工具
+│   ├── migrations/       # PostgreSQL 迁移脚本
+│   └── Cargo.toml
+├── frontend/             # Svelte 5 + SvelteKit 前端应用
+│   ├── src/
+│   │   ├── routes/       # 首页、新番、社团介绍、个人主页、帖子、编辑器、私信、管理后台等
+│   │   └── lib/          # 自动生成的 OpenAPI 客户端类型、状态管理与组件
+│   └── package.json
+├── deploy/               # Nginx / Caddy 网关与 systemd 生产服务配置
+├── .github/              # GitHub Actions CI/CD 工作流、CODEOWNERS 与 PR 模板
+├── CONTRIBUTING.md       # 协作开发与 PR 规范
+└── LICENSE               # MIT License
 ```
 
-Visit http://localhost:5173
+---
 
-#### Backend
+## 🚀 本地快速开始
 
+### 前置依赖
+- **Rust**（stable）+ PostgreSQL 14+ & Redis 7+
+- **Node.js ≥ 22** + **pnpm 12**
+
+### 1. 启动后端
 ```bash
-cd Amine-Web-fastapi
-conda activate web  # Or use your Python environment
-uvicorn app.main:app --reload
+cd backend
+cp .env.example .env      # 配置 DATABASE_URL / REDIS_URL / JWT_SECRET
+cargo run --bin amine-server
+# 健康检查：http://127.0.0.1:8080/api/v1/health
 ```
 
-API Docs: http://localhost:8000/docs
+### 2. 启动前端
+```bash
+cd frontend
+pnpm install
+pnpm dev
+# 本地开发：http://127.0.0.1:5173（自动代理 /api 与 /static 到 127.0.0.1:8080）
+```
 
-For detailed documentation:
-- [Frontend README](./Amine-Web-react/README.md)
-- [Backend README](./Amine-Web-fastapi/README.md)
+### 3. 同步前后端 API 类型
+修改后端接口字段后执行：
+```bash
+cd backend && cargo run --bin export-openapi -- ../frontend/src/lib/api/openapi.json
+cd ../frontend && pnpm gen:api
+```
 
-### 👥 Team
+---
 
-**Core Developers**
-- [@rubbishbro](https://github.com/rubbishbro) - Project Lead/Backend Developer
-- [@Lilizi-ovo](https://github.com/Lilizi-ovo) - Frontend Developer
-- [@kondaidaidaisuki-dot](https://github.com/kondaidaidaisuki-dot) - Frontend Developer
+## 👥 开发团队
 
-### 📝 Contributing
+- [@rubbishbro](https://github.com/rubbishbro) - 项目负责人 / 架构与后端开发
+- [@Lilizi-ovo](https://github.com/Lilizi-ovo) - 前端开发
+- [@kondaidaidaisuki-dot](https://github.com/kondaidaidaisuki-dot) - 前端开发
+- 感谢历届 E=mc² 动漫社成员（warma 等）的内容与建议支持
 
-Pull requests are welcome! Please ensure:
-1. Code follows project conventions
-2. Changes are well-tested
-3. Commit messages are clear and descriptive
+## 📝 参与贡献
 
-### 📄 License
+欢迎提交 Issue 与 Pull Request，提交前请先阅读 [CONTRIBUTING.md](./CONTRIBUTING.md)。
 
-This project is licensed under the [MIT License](./LICENSE)..
+## 📄 开源协议
+
+本项目基于 [MIT License](./LICENSE) 开源。
