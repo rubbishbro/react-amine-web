@@ -2734,7 +2734,9 @@ export interface operations {
     };
     get_post: {
         parameters: {
-            query?: never;
+            query?: {
+                track_view?: boolean;
+            };
             header?: never;
             path: {
                 /** @description Post ID */

@@ -201,8 +201,13 @@ export function fetchPosts(
 	return apiJson<PostPage>(`/api/v1/posts${suffix}`, {}, customFetch);
 }
 
-export function fetchPostById(id: number, customFetch: typeof fetch = fetch): Promise<PostPublic> {
-	return apiJson<PostPublic>(`/api/v1/posts/${id}`, {}, customFetch);
+export function fetchPostById(
+	id: number,
+	customFetch: typeof fetch = fetch,
+	trackView = false
+): Promise<PostPublic> {
+	const qs = trackView ? '?track_view=true' : '?track_view=false';
+	return apiJson<PostPublic>(`/api/v1/posts/${id}${qs}`, {}, customFetch);
 }
 
 export function createPost(payload: PostCreateRequest): Promise<PostPublic> {

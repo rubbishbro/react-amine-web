@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import type { PageData } from './$types';
 	import {
@@ -7,6 +8,7 @@
 		deleteComment,
 		deletePost,
 		fetchMyPostInteraction,
+		fetchPostById,
 		setPostPinned,
 		toggleCommentLike,
 		togglePostFavorite,
@@ -26,6 +28,19 @@
 	let replyText = $state('');
 	let submittingComment = $state(false);
 	let actionError = $state('');
+
+	// Only count a real view when the user actually navigates onto the page (not on hover preload)
+	onMount(() => {
+		if (data.post?.is_published) {
+			void fetchPostById(data.post.id, fetch, true)
+				.then((fresh) => {
+					if (post && post.id === fresh.id) {
+						post = { ...post, views: fresh.views };
+					}
+				})
+				.catch(() => {});
+		}
+	});
 
 	$effect(() => {
 		post = data.post;

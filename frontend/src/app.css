@@ -1,6 +1,15 @@
 @import 'tailwindcss';
 
 :root {
+	--primary-color: #ff85a1;
+	--primary-hover: #f46688;
+	--secondary-color: #4cc9f0;
+	--bg-card: rgba(255, 255, 255, 0.92);
+	--text-main: #4a4a4a;
+	--text-sub: #888888;
+	--shadow-soft: 0 10px 25px rgba(149, 157, 165, 0.22);
+	--radius-large: 28px;
+	--radius-small: 16px;
 	font-family:
 		system-ui,
 		-apple-system,
@@ -9,23 +18,87 @@
 		'Microsoft YaHei',
 		'Noto Sans CJK SC',
 		sans-serif;
+	color: var(--text-main);
+}
+
+/* Fixed scenic anime wallpaper on isolated GPU layer (zero repaint on scroll) */
+body {
+	min-height: 100vh;
+	background-color: #f0f2f5;
+	color: var(--text-main);
+	position: relative;
+}
+
+body::before {
+	content: '';
+	position: fixed;
+	inset: 0;
+	z-index: -1;
+	pointer-events: none;
+	background: #f0f2f5 url('/bg.webp') center / cover no-repeat;
+	will-change: transform;
+}
+
+.amine-main-card {
+	background: var(--bg-card);
+	border-radius: var(--radius-large);
+	box-shadow: var(--shadow-soft);
+	backdrop-filter: blur(8px);
+}
+
+.amine-welcome-banner {
+	background: linear-gradient(120deg, #a1c4fd 0%, #c2e9fb 100%);
+	border-radius: var(--radius-small);
+	box-shadow: 0 6px 18px rgba(76, 201, 240, 0.28);
+}
+
+.amine-post-card {
+	background: #ffffff;
+	border-radius: var(--radius-small);
+	border: 2px solid rgba(255, 133, 161, 0.12);
+	box-shadow: 0 3px 12px rgba(0, 0, 0, 0.035);
+	transition:
+		transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1),
+		box-shadow 0.25s ease,
+		border-color 0.25s ease;
+}
+
+.amine-post-card:hover {
+	transform: translateY(-4px);
+	box-shadow: 0 10px 22px rgba(76, 201, 240, 0.18);
+	border-color: var(--secondary-color);
+}
+
+.about-placeholder {
+	width: 100%;
+	border-radius: 14px;
+	background: repeating-linear-gradient(
+		45deg,
+		rgba(255, 133, 161, 0.1),
+		rgba(255, 133, 161, 0.1) 10px,
+		rgba(255, 255, 255, 0.92) 10px,
+		rgba(255, 255, 255, 0.92) 20px
+	);
+	border: 1px dashed rgba(255, 133, 161, 0.55);
 }
 
 .prose-amine h1 {
 	font-size: 1.5rem;
 	font-weight: 700;
 	margin: 1rem 0 0.5rem;
+	color: #2f2f37;
 }
 
 .prose-amine h2 {
 	font-size: 1.25rem;
 	font-weight: 600;
 	margin: 0.875rem 0 0.5rem;
+	color: #2f2f37;
 }
 
 .prose-amine p {
 	margin: 0.625rem 0;
-	line-height: 1.75;
+	line-height: 1.8;
 }
 
 .prose-amine pre {
@@ -38,6 +111,12 @@
 }
 
 .prose-amine a {
-	color: #db2777;
+	color: #ff5c8a;
 	text-decoration: underline;
+}
+
+.prose-amine img {
+	max-width: 100%;
+	border-radius: 0.75rem;
+	margin: 0.75rem 0;
 }

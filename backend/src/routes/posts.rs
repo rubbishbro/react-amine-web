@@ -63,6 +63,12 @@ pub struct ListPostsQuery {
     pub category: Option<String>,
 }
 
+#[derive(Debug, Deserialize, IntoParams)]
+pub struct GetPostQuery {
+    #[serde(default = "default_true")]
+    pub track_view: bool,
+}
+
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct PostCreateRequest {
     pub title: String,
@@ -428,7 +434,8 @@ pub async fn create_post(
     path = "/api/v1/posts/{id}",
     tag = "posts",
     params(
-        ("id" = i32, Path, description = "Post ID")
+        ("id" = i32, Path, description = "Post ID"),
+        GetPostQuery
     ),
     responses(
         (status = 200, description = "Post detail", body = PostPublic),
@@ -439,6 +446,7 @@ pub async fn get_post(
     State(state): State<AppState>,
     OptionalAuthUser(viewer): OptionalAuthUser,
     Path(id): Path<i32>,
+    Query(query): Query<GetPostQuery>,
 ) -> Result<Json<PostPublic>, AppError> {
     if id <= 0 {
         return Err(AppError::BadRequest("Invalid post id".into()));
@@ -459,7 +467,7 @@ pub async fn get_post(
         if !can_view {
             return Err(AppError::NotFound("Post not found".into()));
         }
-    } else {
+    } else if query.track_view {
         let new_views: i32 = sqlx::query_scalar(
             "UPDATE public.post SET views = views + 1 WHERE id = $1 RETURNING views",
         )

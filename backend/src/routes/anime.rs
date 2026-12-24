@@ -121,7 +121,7 @@ pub async fn anime_calendar(
                         .unwrap_or_else(|| name.clone());
                     let image = it
                         .images
-                        .and_then(|im| im.common.or(im.medium).or(im.large))
+                        .and_then(|im| im.large.or(im.common).or(im.medium))
                         .map(httpsify)
                         .unwrap_or_default();
                     let url = it.url.map(httpsify).unwrap_or_else(|| {

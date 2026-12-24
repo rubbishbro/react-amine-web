@@ -10,10 +10,12 @@
 	} from '$lib/api/client';
 	import { auth } from '$lib/stores/auth.svelte';
 
+	import { CATEGORIES } from '$lib/config/categories';
+
 	let { initialPost = null }: { initialPost?: PostPublic | null } = $props();
 
 	let title = $state('');
-	let category = $state('forum');
+	let category = $state('论坛闲聊');
 	let summary = $state('');
 	let content = $state('');
 	let tagsInput = $state('');
@@ -26,6 +28,8 @@
 	let uploading = $state(false);
 	let saving = $state(false);
 	let errorMsg = $state('');
+
+	const categories = CATEGORIES;
 
 	async function handleImageUpload(event: Event) {
 		const input = event.currentTarget as HTMLInputElement;
@@ -44,19 +48,10 @@
 		}
 	}
 
-	const categories = [
-		{ key: 'forum', label: '论坛闲聊' },
-		{ key: 'derivativeworks', label: '同人杂谈' },
-		{ key: 'activities', label: '社团活动' },
-		{ key: 'musicgames', label: '音游区' },
-		{ key: 'tech', label: '前沿技术' },
-		{ key: 'resources', label: '网络资源' }
-	];
-
 	$effect(() => {
 		if (initialPost && initializedForId !== initialPost.id) {
 			title = initialPost.title;
-			category = initialPost.category ?? 'forum';
+			category = initialPost.category ?? '论坛闲聊';
 			summary = initialPost.summary ?? '';
 			content = initialPost.content;
 			tagsInput = initialPost.tags.join(', ');
