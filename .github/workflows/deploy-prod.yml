@@ -8,8 +8,17 @@ on:
         required: false
         default: ''
   push:
-    tags:
-      - 'v2.*'
+    branches:
+      - 'main'
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - 'deploy/**'
+      - '.github/workflows/deploy-prod.yml'
+
+permissions:
+  contents: read
+  deployments: write
 
 concurrency:
   group: deploy-prod
@@ -19,6 +28,9 @@ jobs:
   build-and-deploy:
     name: Build Artifacts & Atomic Deploy
     runs-on: ubuntu-latest
+    environment:
+      name: Production
+      url: https://www.lnssy-cykj.online
 
     steps:
       - uses: actions/checkout@v4
@@ -72,6 +84,7 @@ jobs:
           cp backend/target/x86_64-unknown-linux-musl/release/amine-server release_stage/amine-server
           chmod +x release_stage/amine-server
           cp -r frontend/build/* release_stage/static/
+          cp deploy/nginx-amine-v2.conf release_stage/nginx-amine-v2.conf
           cp deploy/Caddyfile release_stage/Caddyfile
           cp deploy/amine-v2.service release_stage/amine-v2.service
 
