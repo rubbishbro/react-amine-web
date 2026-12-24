@@ -85,7 +85,7 @@
 				<!-- Search -->
 				<form
 					onsubmit={handleSearch}
-					class="order-3 flex w-full items-center gap-1.5 rounded-full border border-slate-200/90 bg-slate-50/90 px-3.5 py-1.5 transition focus-within:border-[#FF6B93] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#FF6B93]/20 lg:order-2 lg:w-64 xl:w-72"
+					class="order-3 flex w-full min-w-0 items-center gap-1.5 rounded-full border border-slate-200/90 bg-slate-50/90 px-3.5 py-1.5 transition focus-within:border-[#FF6B93] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#FF6B93]/20 lg:order-2 lg:w-52 xl:w-64"
 				>
 					<svg
 						viewBox="0 0 20 20"
@@ -114,14 +114,14 @@
 				</form>
 
 				<!-- Navigation & User Controls -->
-				<div class="order-2 flex items-center gap-1.5 lg:order-3">
+				<div class="order-2 flex shrink-0 items-center gap-1.5 lg:order-3">
 					<!-- Primary Site Navigation -->
-					<nav class="hidden items-center gap-1 text-sm sm:flex" aria-label="主导航">
+					<nav class="hidden shrink-0 items-center gap-1 text-sm sm:flex" aria-label="主导航">
 						{#each navItems as item (item.href)}
 							<a
 								href={item.href}
 								aria-current={page.url.pathname === item.href ? 'page' : undefined}
-								class="relative rounded-xl px-3 py-1.5 text-[13px] font-semibold transition-all duration-150 {page.url.pathname === item.href
+								class="relative shrink-0 whitespace-nowrap rounded-xl px-3 py-1.5 text-[13px] font-semibold transition-all duration-150 {page.url.pathname === item.href
 									? 'bg-[#FFF0F5] text-[#F04E7C] shadow-2xs ring-1 ring-[#FF6B93]/20'
 									: 'text-slate-600 hover:bg-slate-100/80 hover:text-[#F04E7C]'}"
 							>
@@ -130,38 +130,36 @@
 						{/each}
 					</nav>
 
-					<span class="mx-1 hidden h-4 w-px bg-slate-200 sm:inline-block" aria-hidden="true"></span>
+					<span class="mx-1 hidden h-4 w-px shrink-0 bg-slate-200 sm:inline-block" aria-hidden="true"></span>
 
 					{#if auth.user}
-						<!-- Account Utility Icon Links -->
-						<div class="hidden items-center gap-0.5 sm:flex">
+						<!-- Account Utility Icon Links (compact tooltips keep single-row alignment crisp) -->
+						<div class="hidden shrink-0 items-center gap-1 sm:flex">
 							<a
 								href="/messages"
 								title="私信会话"
 								aria-label="私信"
-								class="inline-flex h-8 items-center gap-1 rounded-xl px-2 text-xs font-semibold transition {page.url.pathname.startsWith('/messages')
-									? 'bg-[#FFF0F5] text-[#F04E7C]'
+								class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition {page.url.pathname.startsWith('/messages')
+									? 'bg-[#FFF0F5] text-[#F04E7C] ring-1 ring-[#FF6B93]/20'
 									: 'text-slate-500 hover:bg-slate-100 hover:text-[#F04E7C]'}"
 							>
 								<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" class="h-4 w-4">
 									<path d="M3 5.5A2.5 2.5 0 0 1 5.5 3h9A2.5 2.5 0 0 1 17 5.5v6A2.5 2.5 0 0 1 14.5 14H8l-4 3v-3.2A2.5 2.5 0 0 1 3 11.5v-6Z" stroke-linejoin="round" />
 								</svg>
-								<span class="hidden xl:inline">私信</span>
 							</a>
 
 							<a
 								href="/notifications"
 								title="消息通知"
 								aria-label="通知"
-								class="inline-flex h-8 items-center gap-1 rounded-xl px-2 text-xs font-semibold transition {page.url.pathname.startsWith('/notifications')
-									? 'bg-[#FFF0F5] text-[#F04E7C]'
+								class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition {page.url.pathname.startsWith('/notifications')
+									? 'bg-[#FFF0F5] text-[#F04E7C] ring-1 ring-[#FF6B93]/20'
 									: 'text-slate-500 hover:bg-slate-100 hover:text-[#F04E7C]'}"
 							>
 								<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" class="h-4 w-4">
 									<path d="M10 3a4.5 4.5 0 0 0-4.5 4.5v2.7L4 12.8c-.3.5 0 1.2.6 1.2h10.8c.6 0 .9-.7.6-1.2l-1.5-2.6V7.5A4.5 4.5 0 0 0 10 3Z" stroke-linejoin="round" />
 									<path d="M8.3 16a2 2 0 0 0 3.4 0" stroke-linecap="round" />
 								</svg>
-								<span class="hidden xl:inline">通知</span>
 							</a>
 
 							{#if auth.user.is_superuser}
@@ -169,21 +167,20 @@
 									href="/admin"
 									title="管理后台"
 									aria-label="管理后台"
-									class="inline-flex h-8 items-center gap-1 rounded-xl px-2 text-xs font-semibold transition {page.url.pathname.startsWith('/admin')
-										? 'bg-[#FFF0F5] text-[#F04E7C]'
+									class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition {page.url.pathname.startsWith('/admin')
+										? 'bg-[#FFF0F5] text-[#F04E7C] ring-1 ring-[#FF6B93]/20'
 										: 'text-slate-500 hover:bg-slate-100 hover:text-[#F04E7C]'}"
 								>
 									<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" class="h-4 w-4">
 										<path d="M10 2.5 16.5 5v4.8c0 3.7-2.6 6.6-6.5 7.7-3.9-1.1-6.5-4-6.5-7.7V5L10 2.5Z" stroke-linejoin="round" />
 									</svg>
-									<span class="hidden xl:inline">管理</span>
 								</a>
 							{/if}
 						</div>
 
 						<a
 							href="/editor"
-							class="amine-btn-primary inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-bold"
+							class="amine-btn-primary inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold"
 						>
 							<span class="text-sm leading-none">+</span>
 							<span>发帖</span>
@@ -192,7 +189,7 @@
 						<a
 							href="/user/{auth.user.id}"
 							title="{auth.user.username} 的个人主页"
-							class="flex items-center gap-1.5 rounded-full bg-[#FFF0F5] p-1 text-xs font-bold text-[#F04E7C] ring-1 ring-[#FF6B93]/25 transition hover:bg-pink-100 xl:pr-3"
+							class="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#FFF0F5] p-1 text-xs font-bold text-[#F04E7C] ring-1 ring-[#FF6B93]/25 transition hover:bg-pink-100 xl:pr-3"
 						>
 							{#if auth.user.avatar_url}
 								<img
@@ -212,7 +209,7 @@
 					{:else}
 						<a
 							href="/login"
-							class="amine-btn-primary rounded-full px-4 py-1.5 text-xs font-bold"
+							class="amine-btn-primary shrink-0 whitespace-nowrap rounded-full px-4 py-1.5 text-xs font-bold"
 						>
 							登录 / 注册
 						</a>

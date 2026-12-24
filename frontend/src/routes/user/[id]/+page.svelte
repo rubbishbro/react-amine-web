@@ -447,10 +447,26 @@
 								<p class="mt-1.5 line-clamp-2 flex-1 text-xs leading-relaxed text-slate-500">
 									{post.summary || '点击查看全文...'}
 								</p>
-								<div class="mt-3 flex items-center justify-end gap-3 border-t border-slate-100 pt-2.5 text-[11px] text-slate-400">
-									<span>👁 {post.views}</span>
-									<span>♥ {post.likes}</span>
-									<span>💬 {post.replies}</span>
+								<div class="mt-3 flex items-center justify-end gap-3 border-t border-slate-100 pt-2.5 text-[11px] font-medium text-slate-500">
+									<span class="inline-flex items-center gap-1" title="浏览">
+										<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" class="h-3.5 w-3.5 text-slate-400">
+											<path d="M2.5 10s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5Z" />
+											<circle cx="10" cy="10" r="2" />
+										</svg>
+										{post.views}
+									</span>
+									<span class="inline-flex items-center gap-1" title="点赞">
+										<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" class="h-3.5 w-3.5 text-[#FF6B93]">
+											<path d="M10 16.5s-6-3.7-6-8.1A3.4 3.4 0 0 1 10 6a3.4 3.4 0 0 1 6 2.4c0 4.4-6 8.1-6 8.1Z" stroke-linejoin="round" />
+										</svg>
+										{post.likes}
+									</span>
+									<span class="inline-flex items-center gap-1" title="评论">
+										<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" class="h-3.5 w-3.5 text-sky-400">
+											<path d="M4 5.5A2 2 0 0 1 6 3.5h8a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9l-3.5 3v-3H6a2 2 0 0 1-2-2v-6Z" stroke-linejoin="round" />
+										</svg>
+										{post.replies}
+									</span>
 								</div>
 							</a>
 						{/each}
