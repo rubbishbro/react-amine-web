@@ -127,22 +127,22 @@
 	</div>
 {:else}
 	<section class="mx-auto max-w-2xl space-y-5">
-		<div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-5 shadow-xs ring-1 ring-slate-100">
+		<div class="amine-surface flex flex-wrap items-center justify-between gap-3 p-5">
 			<div>
-				<h1 class="text-xl font-extrabold text-[#4A4A4A]">个人信息编辑</h1>
+				<h1 class="text-xl font-extrabold text-slate-800">个人信息编辑</h1>
 				<p class="mt-0.5 text-xs text-slate-500">{auth.user.email}</p>
 			</div>
 			<div class="flex gap-2">
 				<a
 					href="/user/{auth.user.id}"
-					class="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+					class="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
 				>
 					查看我的主页
 				</a>
 				<button
 					type="button"
 					onclick={handleLogout}
-					class="cursor-pointer rounded-xl border border-rose-200 px-3.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50"
+					class="cursor-pointer rounded-xl border border-rose-200 px-3.5 py-2 text-xs font-semibold text-rose-600 transition hover:bg-rose-50"
 				>
 					退出登录
 				</button>
@@ -151,7 +151,7 @@
 
 		<form
 			onsubmit={handleSave}
-			class="space-y-5 rounded-2xl bg-white p-6 shadow-xs ring-1 ring-slate-100"
+			class="amine-surface space-y-5 p-6 sm:p-7"
 		>
 			{#if successMsg}
 				<div class="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs text-emerald-700">
@@ -315,7 +315,7 @@
 			<button
 				type="submit"
 				disabled={saving}
-				class="cursor-pointer rounded-xl bg-[#FF85A1] px-6 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-[#f46688] disabled:opacity-60"
+				class="amine-btn-primary cursor-pointer rounded-xl px-6 py-2.5 text-sm font-bold disabled:opacity-60"
 			>
 				{saving ? '保存中...' : '保存并返回我的主页'}
 			</button>

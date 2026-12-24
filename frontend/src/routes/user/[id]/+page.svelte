@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { slide } from 'svelte/transition';
 	import { goto } from '$app/navigation';
 	import type { PageData } from './$types';
 	import {
@@ -44,8 +45,26 @@
 	});
 
 	let recentActivities = $derived(data.posts.slice(0, 5));
-
 	let coverBg = $derived(data.user?.cover_url || data.user?.avatar_url || '');
+
+	// Auto-link bare https:// URLs in server-sanitized bio_html without touching existing <a> tags
+	function linkifyBioHtml(html: string): string {
+		if (!html) return '';
+		return html
+			.split(/(<[^>]+>)/g)
+			.map((part, idx, arr) => {
+				if (part.startsWith('<')) return part;
+				const prevTag = arr[idx - 1]?.toLowerCase() ?? '';
+				if (prevTag.startsWith('<a ')) return part;
+				return part.replace(
+					/(https?:\/\/[^\s<>"'，。；、）)]+)/g,
+					'<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>'
+				);
+			})
+			.join('');
+	}
+
+	let renderedBioHtml = $derived(linkifyBioHtml(data.user?.bio_html ?? ''));
 
 	$effect(() => {
 		stats = { ...data.stats };
@@ -122,7 +141,7 @@
 </svelte:head>
 
 {#if data.error || !data.user}
-	<div class="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+	<div class="amine-surface p-10 text-center text-sm text-slate-500">
 		{data.error ?? '用户不存在'}
 	</div>
 {:else}
@@ -134,83 +153,93 @@
 		{/if}
 
 		<!-- Hero Showcase Card -->
-		<section class="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-100">
+		<section class="amine-surface overflow-hidden">
+			<!-- Cover Banner -->
 			<div
-				class="relative h-36 w-full sm:h-48"
+				class="relative h-40 w-full sm:h-48"
 				style={coverBg
-					? `background: linear-gradient(120deg, rgba(20,20,40,0.38), rgba(30,30,60,0.62)), url('${coverBg}') center/cover no-repeat`
-					: 'background: linear-gradient(120deg, #ff9a9e 0%, #a1c4fd 55%, #c2e9fb 100%)'}
-			></div>
+					? `background: linear-gradient(125deg, rgba(15,23,42,0.32), rgba(30,27,75,0.52)), url('${coverBg}') center/cover no-repeat`
+					: 'background: linear-gradient(125deg, #f45d8b 0%, #8b7cf6 52%, #38bdf8 100%)'}
+			>
+				<div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-transparent"></div>
+			</div>
 
-			<div class="px-5 pb-5 sm:px-8">
-				<div class="relative -mt-12 flex flex-wrap items-end justify-between gap-4">
-					<div class="flex flex-wrap items-end gap-4">
-						<div class="h-24 w-24 shrink-0 overflow-hidden rounded-full border-4 border-white bg-[#FFF0F3] shadow-md">
+			<!-- Profile Header Bar: ONLY the avatar overlaps the banner; name/badges sit cleanly on white -->
+			<div class="px-5 pb-6 sm:px-8">
+				<div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+					<div class="flex items-start gap-4">
+						<div class="relative -mt-12 h-24 w-24 shrink-0 overflow-hidden rounded-full border-4 border-white bg-[#FFF0F5] shadow-md ring-1 ring-slate-200/70 sm:-mt-14 sm:h-28 sm:w-28">
 							{#if data.user.avatar_url}
 								<img
 									src={data.user.avatar_url}
 									alt={data.user.username}
-									width="96"
-									height="96"
+									width="112"
+									height="112"
 									class="h-full w-full object-cover"
 								/>
 							{:else}
-								<div class="flex h-full w-full items-center justify-center text-3xl font-extrabold text-[#FF85A1]">
+								<div class="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#FFF0F5] to-[#FFE2EC] text-3xl font-extrabold text-[#F04E7C]">
 									{data.user.username.slice(0, 1).toUpperCase()}
 								</div>
 							{/if}
 						</div>
 
-						<div class="pt-2 pb-1">
+						<div class="pt-3">
 							<div class="flex flex-wrap items-center gap-2">
-								<h1 class="text-2xl font-extrabold text-[#4A4A4A]">{data.user.username}</h1>
+								<h1 class="text-xl font-extrabold tracking-tight text-slate-800 sm:text-2xl">
+									{data.user.username}
+								</h1>
 								{#if data.user.is_superuser}
-									<span class="rounded-full bg-[#FFF0F3] px-2.5 py-0.5 text-xs font-bold text-[#FF85A1]">
+									<span class="rounded-full bg-[#FFF0F5] px-2.5 py-0.5 text-[11px] font-bold text-[#F04E7C] ring-1 ring-[#FF6B93]/25">
 										管理员
 									</span>
 								{/if}
 								{#if data.user.title}
-									<span class="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-600">
+									<span class="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-600 ring-1 ring-indigo-200/70">
 										{data.user.title}
 									</span>
 								{/if}
 							</div>
-							<div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500">
-								<span>ID: {data.user.id}</span>
+
+							<div class="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500">
+								<span class="font-medium text-slate-400">UID {data.user.id}</span>
 								{#if data.user.userSchool || data.user.userClass}
-									<span>· {[data.user.userSchool, data.user.userClass].filter(Boolean).join(' · ')}</span>
+									<span class="text-slate-300">·</span>
+									<span>{[data.user.userSchool, data.user.userClass].filter(Boolean).join(' · ')}</span>
 								{/if}
 								{#if isSelf && auth.user?.email}
-									<span>· {auth.user.email}</span>
+									<span class="text-slate-300">·</span>
+									<span class="text-slate-400">{auth.user.email}</span>
 								{/if}
 							</div>
 						</div>
 					</div>
 
-					<div class="flex flex-wrap gap-2 pb-1">
+					<!-- Action Buttons -->
+					<div class="flex flex-wrap items-center gap-2 pt-1 sm:pb-1">
 						{#if isSelf}
 							<a
 								href="/profile"
-								class="rounded-xl bg-[#FF85A1] px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#f46688]"
+								class="amine-btn-primary rounded-xl px-4 py-2 text-xs font-bold"
 							>
 								编辑资料
 							</a>
 							<a
-								href="/blacklist"
-								class="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-							>
-								黑名单
-							</a>
-							<a
 								href="/messages"
-								class="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+								class="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50"
 							>
 								私信列表
+							</a>
+							<a
+								href="/blacklist"
+								class="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50"
+							>
+								黑名单
 							</a>
 							{#if auth.user?.is_superuser}
 								<a
 									href="/admin"
-									class="rounded-xl border border-[#FF85A1]/40 bg-[#FFF0F3] px-3.5 py-2 text-xs font-bold text-[#FF85A1] hover:bg-pink-100"
+									class="rounded-xl border border-[#FF6B93]/35 bg-[#FFF0F5] px-3.5 py-2 text-xs font-bold text-[#F04E7C] transition hover:bg-pink-100"
 								>
 									管理后台
 								</a>
@@ -222,14 +251,14 @@
 								disabled={relation.is_blocked}
 								class="cursor-pointer rounded-xl px-4 py-2 text-xs font-bold transition {relation.is_following
 									? 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-									: 'bg-[#FF85A1] text-white hover:bg-[#f46688]'} disabled:opacity-40"
+									: 'amine-btn-primary'} disabled:opacity-40"
 							>
 								{relation.is_following ? '已关注' : '+ 关注TA'}
 							</button>
 							{#if !relation.is_blocked}
 								<a
 									href="/messages/{data.user.id}"
-									class="rounded-xl bg-[#4CC9F0] px-4 py-2 text-xs font-bold text-white transition hover:opacity-90"
+									class="rounded-xl bg-sky-500 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-sky-600"
 								>
 									发私信
 								</a>
@@ -237,7 +266,7 @@
 							<button
 								type="button"
 								onclick={handleToggleBlock}
-								class="cursor-pointer rounded-xl border border-rose-200 px-3 py-2 text-xs text-rose-600 hover:bg-rose-50"
+								class="cursor-pointer rounded-xl border border-rose-200 px-3 py-2 text-xs font-medium text-rose-600 transition hover:bg-rose-50"
 							>
 								{relation.is_blocked ? '取消拉黑' : '拉黑'}
 							</button>
@@ -246,48 +275,53 @@
 						<button
 							type="button"
 							onclick={handleToggleFollowingPanel}
-							class="cursor-pointer rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+							class="cursor-pointer rounded-xl border px-3.5 py-2 text-xs font-semibold transition {followingOpen
+								? 'border-sky-300 bg-sky-50 text-sky-700'
+								: 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50'}"
 						>
-							关注列表 ({stats.following_count})
+							关注 ({stats.following_count})
 						</button>
 					</div>
 				</div>
 
 				<!-- 5-Column Stats Bar -->
-				<div class="mt-6 grid grid-cols-5 gap-2 rounded-2xl bg-slate-50/90 p-3 text-center">
-					<div>
-						<div class="text-lg font-extrabold text-[#4A4A4A]">{postTotals.posts}</div>
-						<div class="text-[11px] text-slate-400">帖子</div>
+				<div class="mt-6 grid grid-cols-5 divide-x divide-slate-200/70 rounded-2xl border border-slate-100 bg-slate-50/80 py-3.5 text-center">
+					<div class="px-1">
+						<div class="text-lg font-extrabold text-slate-800">{postTotals.posts}</div>
+						<div class="mt-0.5 text-[11px] font-medium text-slate-500">帖子</div>
 					</div>
-					<div>
-						<div class="text-lg font-extrabold text-[#4A4A4A]">{postTotals.views}</div>
-						<div class="text-[11px] text-slate-400">浏览</div>
+					<div class="px-1">
+						<div class="text-lg font-extrabold text-slate-800">{postTotals.views}</div>
+						<div class="mt-0.5 text-[11px] font-medium text-slate-500">浏览</div>
 					</div>
-					<div>
-						<div class="text-lg font-extrabold text-[#4A4A4A]">{postTotals.likes}</div>
-						<div class="text-[11px] text-slate-400">获赞</div>
+					<div class="px-1">
+						<div class="text-lg font-extrabold text-slate-800">{postTotals.likes}</div>
+						<div class="mt-0.5 text-[11px] font-medium text-slate-500">获赞</div>
 					</div>
-					<div>
-						<div class="text-lg font-extrabold text-[#4A4A4A]">{postTotals.favorites}</div>
-						<div class="text-[11px] text-slate-400">收藏</div>
+					<div class="px-1">
+						<div class="text-lg font-extrabold text-slate-800">{postTotals.favorites}</div>
+						<div class="mt-0.5 text-[11px] font-medium text-slate-500">收藏</div>
 					</div>
-					<div>
-						<div class="text-lg font-extrabold text-[#FF85A1]">{stats.follower_count}</div>
-						<div class="text-[11px] text-slate-400">粉丝</div>
+					<div class="px-1">
+						<div class="text-lg font-extrabold text-[#F04E7C]">{stats.follower_count}</div>
+						<div class="mt-0.5 text-[11px] font-medium text-slate-500">粉丝</div>
 					</div>
 				</div>
 			</div>
 		</section>
 
-		<!-- Two-Column Showcase Body -->
-		<section class="grid gap-6 lg:grid-cols-[320px_1fr]">
+		<!-- Two-Column Showcase Body (items-start prevents empty vertical stretching!) -->
+		<section class="grid gap-6 lg:grid-cols-[340px_1fr] lg:items-start">
 			<div class="space-y-5">
-				<!-- Personal Bio (Server-rendered Markdown!) -->
-				<div class="rounded-2xl bg-white p-5 shadow-xs ring-1 ring-slate-100">
-					<h2 class="mb-3 text-sm font-bold text-[#FF85A1]">个人简介</h2>
-					{#if data.user.bio_html}
-						<div class="prose-amine text-sm text-[#4A4A4A]">
-							{@html data.user.bio_html}
+				<!-- Personal Bio (Server-rendered Markdown + auto-linked URLs) -->
+				<div class="amine-surface p-5">
+					<div class="mb-3 flex items-center gap-2">
+						<span class="h-4 w-1 rounded-full bg-[#FF6B93]"></span>
+						<h2 class="text-sm font-bold text-slate-800">个人简介</h2>
+					</div>
+					{#if renderedBioHtml}
+						<div class="prose-amine break-words text-sm text-slate-700">
+							{@html renderedBioHtml}
 						</div>
 					{:else}
 						<p class="text-xs text-slate-400">这个人很懒，还没有填写个人简介～</p>
@@ -295,9 +329,12 @@
 				</div>
 
 				{#if followingOpen}
-					<div class="rounded-2xl bg-white p-5 shadow-xs ring-1 ring-slate-100 space-y-3">
+					<div transition:slide={{ duration: 180 }} class="amine-surface space-y-3 p-5">
 						<div class="flex items-center justify-between">
-							<h2 class="text-sm font-bold text-[#4CC9F0]">关注列表</h2>
+							<div class="flex items-center gap-2">
+								<span class="h-4 w-1 rounded-full bg-sky-400"></span>
+								<h2 class="text-sm font-bold text-slate-800">关注列表</h2>
+							</div>
 							<button
 								type="button"
 								onclick={() => (followingOpen = false)}
@@ -315,10 +352,15 @@
 								{#each followingList as u (u.id)}
 									<a
 										href="/user/{u.id}"
-										class="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-xs transition hover:bg-[#FFF0F3]"
+										class="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/80 px-3 py-2 text-xs transition hover:border-[#FF6B93]/35 hover:bg-[#FFF0F5]"
 									>
-										<span class="font-semibold text-slate-800">{u.username}</span>
-										<span class="text-[#FF85A1]">主页 →</span>
+										<div class="flex items-center gap-2">
+											<span class="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#FFF0F5] text-[10px] font-bold text-[#F04E7C]">
+												{u.username.slice(0, 1).toUpperCase()}
+											</span>
+											<span class="font-semibold text-slate-800">{u.username}</span>
+										</div>
+										<span class="font-medium text-[#F04E7C]">主页 →</span>
 									</a>
 								{/each}
 							</div>
@@ -327,20 +369,23 @@
 				{/if}
 
 				<!-- Recent Activity Timeline -->
-				<div class="rounded-2xl bg-white p-5 shadow-xs ring-1 ring-slate-100">
-					<h2 class="mb-3 text-sm font-bold text-[#4A4A4A]">最新动态</h2>
+				<div class="amine-surface p-5">
+					<div class="mb-3 flex items-center gap-2">
+						<span class="h-4 w-1 rounded-full bg-violet-400"></span>
+						<h2 class="text-sm font-bold text-slate-800">最新动态</h2>
+					</div>
 					{#if recentActivities.length === 0}
 						<p class="text-xs text-slate-400">暂无动态</p>
 					{:else}
 						<ul class="space-y-2.5 text-xs">
 							{#each recentActivities as act (act.id)}
-								<li class="flex items-start gap-2">
-									<span class="shrink-0 rounded bg-[#FFF0F3] px-1.5 py-0.5 text-[10px] font-bold text-[#FF85A1]">
+								<li class="flex items-center gap-2 rounded-xl px-1.5 py-1 transition hover:bg-slate-50">
+									<span class="shrink-0 rounded-md bg-[#FFF0F5] px-1.5 py-0.5 text-[10px] font-bold text-[#F04E7C]">
 										发布
 									</span>
 									<a
 										href="/post/{act.id}"
-										class="line-clamp-1 flex-1 font-medium text-slate-700 hover:text-[#FF85A1]"
+										class="line-clamp-1 flex-1 font-medium text-slate-700 transition-colors hover:text-[#F04E7C]"
 									>
 										《{act.title}》
 									</a>
@@ -355,15 +400,16 @@
 			</div>
 
 			<!-- Author's Posts Grid -->
-			<div class="rounded-2xl bg-white p-5 shadow-xs ring-1 ring-slate-100 space-y-4">
-				<div class="flex items-center justify-between">
-					<h2 class="text-base font-bold text-[#4A4A4A]">
-						{isSelf ? '我发布的帖子' : 'TA 的帖子'} ({data.posts.length})
+			<div class="amine-surface space-y-4 p-5 sm:p-6">
+				<div class="flex items-center justify-between border-b border-slate-100 pb-3.5">
+					<h2 class="text-base font-extrabold text-slate-800">
+						{isSelf ? '我发布的帖子' : 'TA 的帖子'}
+						<span class="ml-1 text-sm font-semibold text-slate-400">({data.posts.length})</span>
 					</h2>
 					{#if isSelf}
 						<a
 							href="/editor"
-							class="rounded-full bg-[#FFF0F3] px-3 py-1 text-xs font-bold text-[#FF85A1] hover:bg-pink-100"
+							class="rounded-full bg-[#FFF0F5] px-3.5 py-1 text-xs font-bold text-[#F04E7C] ring-1 ring-[#FF6B93]/25 transition hover:bg-pink-100"
 						>
 							+ 写新帖
 						</a>
@@ -375,30 +421,36 @@
 						你已拉黑该用户，帖子内容已隐藏。
 					</p>
 				{:else if data.posts.length === 0}
-					<div class="rounded-2xl border border-dashed border-slate-200 p-10 text-center text-xs text-slate-400">
+					<div class="rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 p-10 text-center text-xs text-slate-400">
 						暂无发布内容
 					</div>
 				{:else}
 					<div class="grid gap-3.5 sm:grid-cols-2">
 						{#each data.posts as post (post.id)}
 							<a href="/post/{post.id}" class="amine-post-card group flex flex-col p-4">
-								{#if post.category}
-									<span
-										style="background:{getCategoryStyle(post.category).bg};color:{getCategoryStyle(post.category).text}"
-										class="mb-2 inline-block w-fit rounded-xl px-2.5 py-0.5 text-[11px] font-bold"
-									>
-										{post.category}
-									</span>
-								{/if}
-								<h3 class="line-clamp-2 text-sm font-bold text-[#4A4A4A] group-hover:text-[#FF85A1]">
+								<div class="mb-2 flex items-center justify-between gap-2">
+									{#if post.category}
+										<span
+											style="background:{getCategoryStyle(post.category).bg};color:{getCategoryStyle(post.category).text}"
+											class="inline-block w-fit rounded-lg px-2.5 py-0.5 text-[11px] font-bold"
+										>
+											{post.category}
+										</span>
+									{:else}
+										<span></span>
+									{/if}
+									<span class="text-[11px] text-slate-400">{post.created_at.slice(0, 10)}</span>
+								</div>
+								<h3 class="line-clamp-2 text-sm font-bold text-slate-800 transition-colors group-hover:text-[#F04E7C]">
 									{post.title}
 								</h3>
-								<p class="mt-1.5 line-clamp-2 flex-1 text-xs text-slate-500">
+								<p class="mt-1.5 line-clamp-2 flex-1 text-xs leading-relaxed text-slate-500">
 									{post.summary || '点击查看全文...'}
 								</p>
-								<div class="mt-3 flex items-center justify-between text-[11px] text-slate-400">
-									<span>{post.created_at.slice(0, 10)}</span>
-									<span>👁 {post.views} · ♥ {post.likes} · 💬 {post.replies}</span>
+								<div class="mt-3 flex items-center justify-end gap-3 border-t border-slate-100 pt-2.5 text-[11px] text-slate-400">
+									<span>👁 {post.views}</span>
+									<span>♥ {post.likes}</span>
+									<span>💬 {post.replies}</span>
 								</div>
 							</a>
 						{/each}

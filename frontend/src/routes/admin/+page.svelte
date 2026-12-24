@@ -111,7 +111,7 @@
 			</div>
 		{/if}
 
-		<div class="rounded-2xl border border-slate-200/80 bg-white p-6 space-y-4">
+		<div class="amine-surface space-y-4 p-6">
 			<div class="flex flex-wrap items-center justify-between gap-2">
 				<h2 class="text-base font-bold text-slate-900">用户管理 ({users.length})</h2>
 				<form
@@ -122,9 +122,11 @@
 					class="flex gap-2"
 				>
 					<input
+						id="admin-user-search"
+						name="search"
 						bind:value={search}
 						placeholder="按用户名或邮箱筛选"
-						class="rounded-lg border border-slate-200 px-3 py-1.5 text-xs outline-none focus:border-pink-500"
+						class="amine-input rounded-lg px-3 py-1.5 text-xs"
 					/>
 					<button
 						type="submit"
@@ -150,7 +152,9 @@
 							<tr>
 								<td class="py-2.5 pr-3 text-slate-400">#{u.id}</td>
 								<td class="py-2.5 pr-3">
-									<div class="font-semibold text-slate-900">{u.username}</div>
+									<a href="/user/{u.id}" class="font-semibold text-slate-900 hover:text-[#F04E7C]">
+										{u.username}
+									</a>
 									<div class="text-slate-400">{u.email}</div>
 								</td>
 								<td class="py-2.5 pr-3 space-x-1">
@@ -199,27 +203,31 @@
 			</div>
 		</div>
 
-		<div class="rounded-2xl border border-slate-200/80 bg-white p-6 space-y-4">
+		<div class="amine-surface space-y-4 p-6">
 			<h2 class="text-base font-bold text-slate-900">发布全站公告</h2>
 			<form onsubmit={publishAnnouncement} class="space-y-3">
 				<input
+					id="ann-title"
+					name="title"
 					bind:value={annTitle}
 					required
 					maxlength={120}
 					placeholder="公告标题"
-					class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-pink-500"
+					class="amine-input w-full rounded-xl px-3.5 py-2 text-sm"
 				/>
 				<textarea
+					id="ann-content"
+					name="content"
 					bind:value={annContent}
 					required
 					rows={3}
 					maxlength={5000}
 					placeholder="公告正文..."
-					class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-pink-500"
+					class="amine-input w-full rounded-xl px-3.5 py-2 text-sm"
 				></textarea>
 				<button
 					type="submit"
-					class="cursor-pointer rounded-xl bg-pink-600 px-4 py-2 text-xs font-semibold text-white hover:bg-pink-700"
+					class="amine-btn-primary cursor-pointer rounded-xl px-5 py-2 text-xs font-bold"
 				>
 					发布公告
 				</button>

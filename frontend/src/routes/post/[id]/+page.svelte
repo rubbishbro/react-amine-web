@@ -15,6 +15,7 @@
 		togglePostLike,
 		type CommentWithAuthor
 	} from '$lib/api/client';
+	import { getCategoryStyle } from '$lib/config/categories';
 	import { auth } from '$lib/stores/auth.svelte';
 
 	let { data }: { data: PageData } = $props();
@@ -202,61 +203,60 @@
 </script>
 
 <svelte:head>
-	<title>{post ? `${post.title} | 动漫社` : '帖子详情 | 动漫社'}</title>
+	<title>{post ? `${post.title} | E=mc² 动漫社` : '帖子详情 | 动漫社'}</title>
 </svelte:head>
 
 {#if data.error || !post}
-	<div class="rounded-2xl border border-slate-200 bg-white p-8 text-center">
+	<div class="amine-surface mx-auto max-w-2xl p-10 text-center">
 		<p class="text-sm text-slate-500">{data.error ?? '帖子不存在'}</p>
-		<a href="/" class="mt-4 inline-block text-sm font-medium text-pink-600 hover:underline">
+		<a
+			href="/"
+			class="amine-btn-primary mt-4 inline-block rounded-full px-5 py-2 text-xs font-bold"
+		>
 			返回社区首页
 		</a>
 	</div>
 {:else}
-	<div class="space-y-6">
+	<div class="mx-auto w-full max-w-4xl space-y-6">
 		{#if actionError}
 			<div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-700">
 				{actionError}
 			</div>
 		{/if}
 
-		<article class="rounded-2xl border border-slate-200/80 bg-white p-6 md:p-8">
-			<div class="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-				<div class="flex flex-wrap items-center gap-2">
-					<a href="/" class="text-[#FF85A1] font-semibold hover:underline">← 返回列表</a>
-					<span>·</span>
-					{#if post.author}
-						<a href="/user/{post.author.id}" class="font-semibold text-slate-700 hover:text-[#FF85A1]">
-							{post.author.username}
-						</a>
-					{:else}
-						<span class="font-semibold text-slate-700">匿名社员</span>
-					{/if}
-					<span>·</span>
-					<span>浏览 {post.views}</span>
-				</div>
+		<!-- Editorial Post Card -->
+		<article class="amine-surface p-6 sm:p-9">
+			<!-- Top Navigation & Manage Bar -->
+			<div class="mb-5 flex flex-wrap items-center justify-between gap-2 text-xs">
+				<a
+					href="/"
+					class="inline-flex items-center gap-1 rounded-full bg-[#FFF0F5] px-3 py-1 font-bold text-[#F04E7C] transition hover:bg-pink-100"
+				>
+					<span>←</span>
+					<span>返回社区</span>
+				</a>
 
 				{#if canManagePost}
-					<div class="flex items-center gap-2">
+					<div class="flex items-center gap-1.5">
 						{#if auth.user?.is_superuser}
 							<button
 								type="button"
 								onclick={handleTogglePin}
-								class="cursor-pointer rounded-lg border border-slate-200 px-2.5 py-1 text-xs hover:bg-slate-100"
+								class="cursor-pointer rounded-lg border border-slate-200 px-2.5 py-1 font-medium text-slate-600 transition hover:bg-slate-50"
 							>
 								{post.is_pinned ? '取消置顶' : '置顶'}
 							</button>
 						{/if}
 						<a
 							href="/editor/{post.id}"
-							class="rounded-lg border border-slate-200 px-2.5 py-1 text-xs hover:bg-slate-100"
+							class="rounded-lg border border-slate-200 px-2.5 py-1 font-medium text-slate-600 transition hover:bg-slate-50"
 						>
 							编辑
 						</a>
 						<button
 							type="button"
 							onclick={handleDeletePost}
-							class="cursor-pointer rounded-lg border border-rose-200 px-2.5 py-1 text-xs text-rose-600 hover:bg-rose-50"
+							class="cursor-pointer rounded-lg border border-rose-200 px-2.5 py-1 font-medium text-rose-600 transition hover:bg-rose-50"
 						>
 							删除
 						</button>
@@ -264,58 +264,105 @@
 				{/if}
 			</div>
 
-			<h1 class="text-2xl font-bold text-slate-900">
-				{#if post.is_pinned}
-					<span class="mr-2 inline-block rounded bg-pink-100 px-2 py-0.5 text-xs font-semibold text-pink-700">
-						置顶
-					</span>
-				{/if}
-				{post.title}
-			</h1>
-
-			{#if post.tags.length > 0}
-				<div class="mt-3 flex flex-wrap gap-1.5">
-					{#each post.tags as tag (tag)}
+			<!-- Category + Title -->
+			<div class="space-y-3">
+				<div class="flex flex-wrap items-center gap-2">
+					{#if post.category}
 						<a
-							href="/search?q={encodeURIComponent(`#${tag}`)}"
-							class="rounded-full bg-pink-50 px-2.5 py-0.5 text-xs text-pink-700 transition hover:bg-pink-100"
+							href="/?category={encodeURIComponent(post.category)}"
+							style="background:{getCategoryStyle(post.category).bg};color:{getCategoryStyle(post.category).text}"
+							class="rounded-lg px-2.5 py-0.5 text-xs font-bold transition hover:opacity-90"
 						>
-							#{tag}
+							{post.category}
 						</a>
-					{/each}
+					{/if}
+					{#if post.is_pinned}
+						<span class="rounded-lg bg-[#FFF0F5] px-2.5 py-0.5 text-xs font-bold text-[#F04E7C] ring-1 ring-[#FF6B93]/25">
+							置顶
+						</span>
+					{/if}
 				</div>
-			{/if}
+
+				<h1 class="text-2xl font-extrabold leading-snug tracking-tight text-slate-900 sm:text-3xl">
+					{post.title}
+				</h1>
+
+				<!-- Author & Publish Metadata Row -->
+				<div class="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 text-xs text-slate-500">
+					{#if post.author}
+						<a
+							href="/user/{post.author.id}"
+							class="group inline-flex items-center gap-2 font-semibold text-slate-700 transition hover:text-[#F04E7C]"
+						>
+							<span class="inline-flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-[#FF7399] to-[#F04E7C] text-[11px] font-bold text-white">
+								{post.author.username.slice(0, 1).toUpperCase()}
+							</span>
+							<span>{post.author.username}</span>
+						</a>
+					{:else}
+						<span class="font-semibold text-slate-700">匿名社员</span>
+					{/if}
+
+					<span class="text-slate-300">·</span>
+					<span>发布于 {post.created_at.slice(0, 10)}</span>
+					<span class="text-slate-300">·</span>
+					<span>👁 {post.views} 次浏览</span>
+				</div>
+
+				{#if post.tags.length > 0}
+					<div class="flex flex-wrap gap-1.5 pt-1">
+						{#each post.tags as tag (tag)}
+							<a
+								href="/search?q={encodeURIComponent(`#${tag}`)}"
+								class="rounded-full bg-[#FFF0F5] px-2.5 py-0.5 text-xs font-medium text-[#F04E7C] ring-1 ring-[#FF6B93]/20 transition hover:bg-pink-100"
+							>
+								#{tag}
+							</a>
+						{/each}
+					</div>
+				{/if}
+			</div>
 
 			<!-- Server-side pre-rendered and ammonia-sanitized HTML -->
-			<div class="prose-amine mt-6 border-t border-slate-100 pt-6 text-slate-800">
+			<div class="prose-amine mt-7 border-t border-slate-100 pt-7 text-[15px] text-slate-800">
 				{@html post.content_html}
 			</div>
 
-			<div class="mt-8 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-5">
-				<button
-					type="button"
-					onclick={handleToggleLike}
-					class="cursor-pointer rounded-full px-4 py-1.5 text-xs font-semibold transition {liked
-						? 'bg-pink-600 text-white'
-						: 'bg-slate-100 text-slate-700 hover:bg-pink-50 hover:text-pink-600'}"
-				>
-					♥ 点赞 ({post.likes})
-				</button>
-				<button
-					type="button"
-					onclick={handleToggleFavorite}
-					class="cursor-pointer rounded-full px-4 py-1.5 text-xs font-semibold transition {favorited
-						? 'bg-amber-500 text-white'
-						: 'bg-slate-100 text-slate-700 hover:bg-amber-50 hover:text-amber-700'}"
-				>
-					★ 收藏 ({post.favorites})
-				</button>
-				<span class="text-xs text-slate-400">评论 {post.replies}</span>
+			<!-- Interaction Action Bar -->
+			<div class="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5">
+				<div class="flex flex-wrap items-center gap-2.5">
+					<button
+						type="button"
+						onclick={handleToggleLike}
+						class="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition {liked
+							? 'amine-btn-primary'
+							: 'border border-slate-200 bg-slate-50 text-slate-700 hover:border-[#FF6B93]/40 hover:bg-[#FFF0F5] hover:text-[#F04E7C]'}"
+					>
+						<span>♥</span>
+						<span>{liked ? '已点赞' : '点赞'} ({post.likes})</span>
+					</button>
+					<button
+						type="button"
+						onclick={handleToggleFavorite}
+						class="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition {favorited
+							? 'bg-amber-500 text-white shadow-xs'
+							: 'border border-slate-200 bg-slate-50 text-slate-700 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700'}"
+					>
+						<span>★</span>
+						<span>{favorited ? '已收藏' : '收藏'} ({post.favorites})</span>
+					</button>
+				</div>
+
+				<span class="text-xs font-medium text-slate-400">共 {post.replies} 条评论</span>
 			</div>
 		</article>
 
-		<section class="rounded-2xl border border-slate-200/80 bg-white p-6 space-y-5">
-			<h2 class="text-base font-bold text-slate-900">评论区 ({comments.length})</h2>
+		<!-- Comments Section -->
+		<section class="amine-surface space-y-5 p-6 sm:p-8">
+			<div class="flex items-center gap-2">
+				<span class="h-4 w-1 rounded-full bg-[#FF6B93]"></span>
+				<h2 class="text-base font-extrabold text-slate-800">评论区 ({comments.length})</h2>
+			</div>
 
 			{#if auth.user}
 				<form
@@ -323,29 +370,31 @@
 						e.preventDefault();
 						void handleSubmitComment(null);
 					}}
-					class="space-y-2.5"
+					class="space-y-3"
 				>
 					<textarea
+						id="comment-input"
+						name="comment"
 						bind:value={commentText}
 						rows={3}
 						maxlength={2000}
-						placeholder="发一条友善的评论..."
-						class="w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-pink-500"
+						placeholder="发一条友善的评论，参与社员讨论..."
+						class="amine-input w-full rounded-2xl p-3.5 text-sm leading-relaxed"
 					></textarea>
 					<div class="flex justify-end">
 						<button
 							type="submit"
 							disabled={submittingComment || !commentText.trim()}
-							class="cursor-pointer rounded-xl bg-pink-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-pink-700 disabled:opacity-50"
+							class="amine-btn-primary cursor-pointer rounded-xl px-5 py-2 text-xs font-bold disabled:opacity-50"
 						>
 							{submittingComment ? '发送中...' : '发表评论'}
 						</button>
 					</div>
 				</form>
 			{:else}
-				<p class="text-xs text-slate-500">
-					<a href="/login" class="font-medium text-pink-600 hover:underline">登录后</a> 即可参与讨论。
-				</p>
+				<div class="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-4 text-center text-xs text-slate-500">
+					<a href="/login" class="font-bold text-[#F04E7C] hover:underline">登录后</a> 即可参与讨论。
+				</div>
 			{/if}
 
 			{#if topLevelComments.length === 0}
@@ -353,14 +402,24 @@
 			{:else}
 				<div class="divide-y divide-slate-100">
 					{#each topLevelComments as c (c.id)}
-						<div class="py-4 space-y-2.5">
+						<div class="space-y-2.5 py-4">
 							<div class="flex items-center justify-between text-xs text-slate-500">
-								<span class="font-semibold text-slate-800">{c.author_name}</span>
+								<div class="flex items-center gap-2">
+									<span class="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#FFF0F5] text-[10px] font-bold text-[#F04E7C]">
+										{c.author_name.slice(0, 1).toUpperCase()}
+									</span>
+									<a
+										href="/user/{c.author_id}"
+										class="font-bold text-slate-800 hover:text-[#F04E7C]"
+									>
+										{c.author_name}
+									</a>
+								</div>
 								<div class="flex items-center gap-3">
 									<button
 										type="button"
 										onclick={() => handleLikeComment(c.id)}
-										class="cursor-pointer hover:text-pink-600"
+										class="cursor-pointer font-medium transition hover:text-[#F04E7C]"
 									>
 										♥ {c.likes}
 									</button>
@@ -368,7 +427,7 @@
 										<button
 											type="button"
 											onclick={() => (replyToId = replyToId === c.id ? null : c.id)}
-											class="cursor-pointer hover:text-pink-600"
+											class="cursor-pointer font-medium transition hover:text-[#F04E7C]"
 										>
 											回复
 										</button>
@@ -385,7 +444,9 @@
 								</div>
 							</div>
 
-							<p class="whitespace-pre-wrap text-sm leading-relaxed text-slate-700">{c.content}</p>
+							<p class="pl-8 whitespace-pre-wrap text-sm leading-relaxed text-slate-700">
+								{c.content}
+							</p>
 
 							{#if replyToId === c.id}
 								<form
@@ -393,17 +454,19 @@
 										e.preventDefault();
 										void handleSubmitComment(c.id);
 									}}
-									class="flex gap-2 pt-1"
+									class="flex gap-2 pt-1 pl-8"
 								>
 									<input
+										id="reply-input-{c.id}"
+										name="reply"
 										bind:value={replyText}
 										placeholder="回复 {c.author_name}..."
-										class="flex-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs outline-none focus:border-pink-500"
+										class="amine-input flex-1 rounded-xl px-3 py-1.5 text-xs"
 									/>
 									<button
 										type="submit"
 										disabled={submittingComment || !replyText.trim()}
-										class="cursor-pointer rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+										class="amine-btn-primary cursor-pointer rounded-xl px-3.5 py-1.5 text-xs font-bold disabled:opacity-50"
 									>
 										回复
 									</button>
@@ -411,16 +474,21 @@
 							{/if}
 
 							{#if (repliesByParent.get(c.id) ?? []).length > 0}
-								<div class="ml-4 space-y-2 border-l-2 border-slate-100 pl-3.5">
+								<div class="ml-8 space-y-2 border-l-2 border-pink-100 pl-3.5">
 									{#each repliesByParent.get(c.id) ?? [] as r (r.id)}
-										<div class="rounded-xl bg-slate-50 px-3 py-2 text-xs space-y-1">
+										<div class="space-y-1 rounded-xl bg-slate-50/90 px-3.5 py-2.5 text-xs">
 											<div class="flex items-center justify-between text-slate-500">
-												<span class="font-semibold text-slate-700">{r.author_name}</span>
+												<a
+													href="/user/{r.author_id}"
+													class="font-bold text-slate-700 hover:text-[#F04E7C]"
+												>
+													{r.author_name}
+												</a>
 												<div class="flex items-center gap-2.5">
 													<button
 														type="button"
 														onclick={() => handleLikeComment(r.id)}
-														class="cursor-pointer hover:text-pink-600"
+														class="cursor-pointer transition hover:text-[#F04E7C]"
 													>
 														♥ {r.likes}
 													</button>

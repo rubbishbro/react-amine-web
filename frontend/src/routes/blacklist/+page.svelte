@@ -32,30 +32,30 @@
 	<h1 class="text-xl font-bold text-slate-900">黑名单管理</h1>
 
 	{#if !auth.user}
-		<div class="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-			请先 <a href="/login" class="text-pink-600 hover:underline">登录</a>。
+		<div class="amine-surface p-8 text-center text-sm text-slate-500">
+			请先 <a href="/login" class="font-bold text-[#F04E7C] hover:underline">登录</a>。
 		</div>
 	{:else if loading}
-		<div class="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-400">
+		<div class="amine-surface p-8 text-center text-sm text-slate-400">
 			加载中...
 		</div>
 	{:else if blocked.length === 0}
-		<div class="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
+		<div class="amine-surface border-dashed p-8 text-center text-sm text-slate-500">
 			黑名单为空。
 		</div>
 	{:else}
-		<div class="divide-y divide-slate-100 rounded-2xl border border-slate-200/80 bg-white">
+		<div class="amine-surface divide-y divide-slate-100">
 			{#each blocked as u (u.id)}
 				<div class="flex items-center justify-between px-5 py-4">
 					<div>
-						<a href="/user/{u.id}" class="font-semibold text-slate-900 hover:text-pink-600">
+						<a href="/user/{u.id}" class="font-bold text-slate-800 hover:text-[#F04E7C]">
 							{u.username}
 						</a>
 					</div>
 					<button
 						type="button"
 						onclick={() => handleUnblock(u.id)}
-						class="cursor-pointer rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+						class="cursor-pointer rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
 					>
 						移除黑名单
 					</button>

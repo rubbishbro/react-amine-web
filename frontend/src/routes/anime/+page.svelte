@@ -12,8 +12,28 @@
 	}
 
 	let selectedIdx = $state<number | null>(null);
-	let activeDay = $derived(selectedIdx ?? todayWeekdayIndex(data.days));
+	let todayIdx = $derived(todayWeekdayIndex(data.days));
+	let activeDay = $derived(selectedIdx ?? todayIdx);
 	let currentDay = $derived(data.days[activeDay] ?? null);
+
+	// Track landscape 16:9 covers so we use object-contain over a blurred backdrop instead of cropping title text
+	let wideCovers = $state<Record<string, boolean>>({});
+
+	function coverKeyOf(item: { id?: number | null; name?: string | null }): string {
+		return String(item.id ?? item.name ?? '');
+	}
+
+	function isWideCover(item: { id?: number | null; name?: string | null }): boolean {
+		return Boolean(wideCovers[coverKeyOf(item)]);
+	}
+
+	function handleCoverLoad(item: { id?: number | null; name?: string | null }, event: Event) {
+		const key = coverKeyOf(item);
+		const img = event.currentTarget as HTMLImageElement;
+		if (img.naturalWidth > img.naturalHeight * 1.05 && !wideCovers[key]) {
+			wideCovers = { ...wideCovers, [key]: true };
+		}
+	}
 </script>
 
 <svelte:head>
@@ -21,11 +41,29 @@
 </svelte:head>
 
 <section class="space-y-6">
-	<div class="amine-welcome-banner px-6 py-6 text-white sm:px-8">
-		<h1 class="text-2xl font-extrabold tracking-wide sm:text-3xl">📺 季度新番放送表</h1>
-		<p class="mt-1.5 text-sm text-white/95">
-			高清番剧海报按日按需加载，极速切换 · 数据来源：Bangumi 番组计划（服务端 Moka 毫秒缓存）
-		</p>
+	<!-- Hero Banner -->
+	<div class="amine-welcome-banner px-6 py-7 text-white sm:px-9 sm:py-8">
+		<div class="relative z-10 flex flex-wrap items-center justify-between gap-4">
+			<div>
+				<div class="mb-2 inline-flex items-center gap-1.5 rounded-full bg-white/18 px-3 py-0.5 text-[11px] font-bold text-white ring-1 ring-white/30">
+					<span>📺</span>
+					<span>Bangumi 番组计划 · 高清直出</span>
+				</div>
+				<h1 class="text-2xl font-extrabold tracking-tight drop-shadow-xs sm:text-3xl">
+					季度新番放送表
+				</h1>
+				<p class="mt-1.5 text-sm text-white/92">
+					按日极速切换高清海报，服务端 Moka 毫秒缓存，点击卡片直达 Bangumi 详情
+				</p>
+			</div>
+
+			{#if currentDay}
+				<div class="rounded-2xl bg-white/16 px-4 py-2.5 text-right ring-1 ring-white/30 backdrop-blur-xs">
+					<div class="text-lg font-extrabold leading-tight">{currentDay.weekday_cn}</div>
+					<div class="text-[11px] text-white/90">共 {currentDay.items.length} 部新番放送</div>
+				</div>
+			{/if}
+		</div>
 	</div>
 
 	{#if data.error}
@@ -33,81 +71,118 @@
 			{data.error}
 		</div>
 	{:else if data.days.length > 0}
-		<div class="flex flex-wrap gap-2">
+		<!-- Weekday Tabs -->
+		<div class="flex flex-wrap items-center gap-2" role="tablist" aria-label="按星期筛选新番">
 			{#each data.days as day, idx (day.weekday_id ?? idx)}
 				<button
 					type="button"
+					role="tab"
+					aria-selected={activeDay === idx}
 					onclick={() => (selectedIdx = idx)}
-					class="cursor-pointer rounded-full px-4 py-1.5 text-xs font-bold transition {activeDay === idx
-						? 'bg-[#FF85A1] text-white shadow-xs'
-						: 'bg-white text-[#4A4A4A] ring-1 ring-slate-200/80 hover:bg-[#FFF0F3] hover:text-[#FF85A1]'}"
+					class="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-bold transition-all duration-150 {activeDay === idx
+						? 'amine-btn-primary'
+						: 'border border-slate-200 bg-white text-slate-600 hover:border-[#FF6B93]/40 hover:bg-[#FFF0F5] hover:text-[#F04E7C]'}"
 				>
-					{day.weekday_cn || `周${idx + 1}`}
-					<span class="ml-1 opacity-75">({day.items.length})</span>
+					{#if idx === todayIdx}
+						<span
+							class="h-1.5 w-1.5 rounded-full {activeDay === idx ? 'bg-white' : 'bg-[#FF6B93]'}"
+							title="今日放送"
+						></span>
+					{/if}
+					<span>{day.weekday_cn || `周${idx + 1}`}</span>
+					<span class="opacity-75">({day.items.length})</span>
 				</button>
 			{/each}
 		</div>
 
 		{#if currentDay}
-			<div class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
-				{#each currentDay.items as item, idx (item.id ?? item.name)}
-					<a
-						href={item.url}
-						target="_blank"
-						rel="noopener noreferrer"
-						class="amine-post-card group overflow-hidden"
-					>
-						<div class="relative aspect-[3/4] w-full overflow-hidden bg-slate-100">
-							{#if item.image}
-								<img
-									src={item.image}
-									alt={item.name_cn}
-									loading={idx < 4 ? 'eager' : 'lazy'}
-									fetchpriority={idx < 4 ? 'high' : 'auto'}
-									decoding="async"
-									referrerpolicy="no-referrer"
-									class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-								/>
-							{/if}
+			{#key activeDay}
+				<div class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+					{#each currentDay.items as item, idx (item.id ?? item.name)}
+						<a
+							href={item.url}
+							target="_blank"
+							rel="noopener noreferrer"
+							style="--stagger:{idx}"
+							class="amine-post-card amine-card-enter group flex flex-col overflow-hidden"
+						>
+							<div class="relative aspect-[3/4] w-full overflow-hidden bg-slate-100">
+								{#if item.image}
+									{#if isWideCover(item)}
+										<img
+											src={item.image}
+											alt=""
+											aria-hidden="true"
+											referrerpolicy="no-referrer"
+											class="absolute inset-0 h-full w-full scale-110 object-cover opacity-55 blur-md"
+										/>
+									{/if}
+									<img
+										src={item.image}
+										alt={item.name_cn}
+										loading={idx < 4 ? 'eager' : 'lazy'}
+										fetchpriority={idx < 4 ? 'high' : 'auto'}
+										decoding="async"
+										referrerpolicy="no-referrer"
+										onload={(e) => handleCoverLoad(item, e)}
+										class="relative z-10 h-full w-full transition-transform duration-300 group-hover:scale-[1.04] {isWideCover(item)
+											? 'object-contain p-1.5 drop-shadow-sm'
+											: 'object-cover'}"
+									/>
+								{/if}
 
-							{#if item.score}
-								<span class="absolute top-2 right-2 rounded-full bg-black/65 px-2 py-0.5 text-[11px] font-bold text-amber-300 backdrop-blur-xs">
-									★ {item.score.toFixed(1)}
-								</span>
-							{/if}
-						</div>
+								{#if item.score}
+									<span class="absolute top-2.5 right-2.5 z-20 rounded-full bg-slate-900/75 px-2.5 py-0.5 text-[11px] font-bold text-amber-300 shadow-xs backdrop-blur-xs">
+										★ {item.score.toFixed(1)}
+									</span>
+								{/if}
+							</div>
 
-						<div class="p-3">
-							<h2 class="line-clamp-2 text-sm font-bold text-[#4A4A4A] transition-colors group-hover:text-[#FF85A1]">
-								{item.name_cn}
-							</h2>
-							{#if item.name && item.name !== item.name_cn}
-								<p class="mt-0.5 line-clamp-1 text-[11px] text-slate-400">{item.name}</p>
-							{/if}
-							{#if item.air_date}
-								<p class="mt-1 text-[11px] text-[#4CC9F0] font-medium">{item.air_date}</p>
-							{/if}
-						</div>
-					</a>
-				{/each}
-			</div>
+							<div class="flex flex-1 flex-col p-3.5">
+								<h2 class="line-clamp-2 text-[13px] font-bold leading-snug text-slate-800 transition-colors group-hover:text-[#F04E7C]">
+									{item.name_cn}
+								</h2>
+								{#if item.name && item.name !== item.name_cn}
+									<p class="mt-1 line-clamp-1 text-[11px] text-slate-400">{item.name}</p>
+								{/if}
+								<div class="mt-auto flex items-center justify-between pt-2.5 text-[11px]">
+									<span class="font-medium text-sky-600">{item.air_date || '热播中'}</span>
+									<span class="text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-[#F04E7C]">
+										详情 →
+									</span>
+								</div>
+							</div>
+						</a>
+					{/each}
+				</div>
+			{/key}
 		{/if}
 	{/if}
 
 	{#if data.posts.length > 0}
-		<div class="space-y-3 pt-2">
-			<h2 class="text-lg font-bold text-[#4A4A4A]">💬 社团新番讨论</h2>
+		<div class="space-y-3.5 pt-2">
+			<div class="flex items-center justify-between">
+				<h2 class="text-base font-extrabold text-slate-800">💬 社团新番讨论</h2>
+				<a
+					href="/?category={encodeURIComponent('季度新番')}"
+					class="text-xs font-semibold text-[#F04E7C] hover:underline"
+				>
+					查看全部 →
+				</a>
+			</div>
 			<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
 				{#each data.posts as post (post.id)}
 					<a href="/post/{post.id}" class="amine-post-card group flex flex-col p-4">
-						<h3 class="line-clamp-2 text-sm font-bold text-[#4A4A4A] group-hover:text-[#FF85A1]">
+						<h3 class="line-clamp-2 text-sm font-bold text-slate-800 transition-colors group-hover:text-[#F04E7C]">
 							{post.title}
 						</h3>
 						{#if post.summary}
-							<p class="mt-1.5 line-clamp-2 flex-1 text-xs text-slate-500">{post.summary}</p>
+							<p class="mt-1.5 line-clamp-2 flex-1 text-xs leading-relaxed text-slate-500">
+								{post.summary}
+							</p>
 						{/if}
-						<div class="mt-3 flex items-center justify-between text-[11px] text-slate-400">
-							<span>{post.author?.username ?? '匿名社员'}</span>
+						<div class="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-[11px] text-slate-400">
+							<span class="font-semibold text-slate-600">{post.author?.username ?? '匿名社员'}</span>
 							<span>♥ {post.likes} · 💬 {post.replies}</span>
 						</div>
 					</a>

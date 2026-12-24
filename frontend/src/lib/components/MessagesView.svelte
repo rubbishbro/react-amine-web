@@ -157,12 +157,12 @@
 </script>
 
 {#if !auth.user}
-	<div class="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-		请先 <a href="/login" class="font-medium text-pink-600 hover:underline">登录</a> 后使用私信功能。
+	<div class="amine-surface p-8 text-center text-sm text-slate-500">
+		请先 <a href="/login" class="font-bold text-[#F04E7C] hover:underline">登录</a> 后使用私信功能。
 	</div>
 {:else}
 	<section class="grid gap-4 md:grid-cols-[260px_1fr]">
-		<aside class="rounded-2xl border border-slate-200/80 bg-white p-3 space-y-2">
+		<aside class="amine-surface space-y-2 p-3">
 			<div class="flex items-center justify-between px-2 py-1">
 				<h1 class="text-sm font-bold text-slate-900">私信会话</h1>
 				<span
@@ -188,13 +188,13 @@
 							type="button"
 							onclick={() => (activePeerId = t.other_id)}
 							class="w-full cursor-pointer rounded-xl px-3 py-2.5 text-left transition {activePeerId === t.other_id
-								? 'bg-pink-50 text-pink-900'
+								? 'bg-[#FFF0F5] text-[#be185d] ring-1 ring-[#FF6B93]/25'
 								: 'hover:bg-slate-50'}"
 						>
-							<div class="flex items-center justify-between text-xs font-semibold">
+							<div class="flex items-center justify-between text-xs font-bold">
 								<span class="truncate">{t.other_name}</span>
 								{#if t.unread_count > 0}
-									<span class="rounded-full bg-pink-600 px-1.5 py-0.5 text-[10px] text-white">
+									<span class="rounded-full bg-[#F04E7C] px-1.5 py-0.5 text-[10px] text-white">
 										{t.unread_count}
 									</span>
 								{/if}
@@ -206,7 +206,7 @@
 			{/if}
 		</aside>
 
-		<div class="flex min-h-[460px] flex-col rounded-2xl border border-slate-200/80 bg-white">
+		<div class="amine-surface flex min-h-[460px] flex-col">
 			{#if errorMsg}
 				<div class="border-b border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700">
 					{errorMsg}
@@ -223,7 +223,7 @@
 						<div class="flex flex-col {msg.sender_id === auth.user.id ? 'items-end' : 'items-start'}">
 							<div
 								class="max-w-[78%] rounded-2xl px-3.5 py-2 text-sm {msg.sender_id === auth.user.id
-									? 'bg-pink-600 text-white'
+									? 'bg-gradient-to-br from-[#FF7399] to-[#F04E7C] text-white shadow-xs'
 									: 'bg-slate-100 text-slate-800'} {msg.recalled ? 'italic opacity-65' : ''}"
 							>
 								<p class="whitespace-pre-wrap break-words">{msg.content}</p>
@@ -243,15 +243,17 @@
 
 				<form onsubmit={handleSend} class="flex gap-2 border-t border-slate-100 p-3">
 					<input
+						id="dm-draft"
+						name="message"
 						bind:value={draft}
 						maxlength={2000}
 						placeholder="输入消息，回车发送..."
-						class="flex-1 rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-pink-500"
+						class="amine-input flex-1 rounded-xl px-3.5 py-2 text-sm"
 					/>
 					<button
 						type="submit"
 						disabled={!draft.trim()}
-						class="cursor-pointer rounded-xl bg-pink-600 px-4 py-2 text-xs font-semibold text-white hover:bg-pink-700 disabled:opacity-50"
+						class="amine-btn-primary cursor-pointer rounded-xl px-4 py-2 text-xs font-bold disabled:opacity-50"
 					>
 						发送
 					</button>
