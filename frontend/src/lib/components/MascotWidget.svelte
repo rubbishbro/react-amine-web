@@ -124,13 +124,15 @@
 				const { createLive2DStage } = await import('$lib/live2d/engine');
 				if (!canvasEl) return;
 
+				const meta = getCharacterMeta(targetId);
 				controller = await createLive2DStage({
 					canvas: canvasEl,
 					width: 224,
 					height: 268,
+					initialModelUrl: meta.modelUrl,
 					onHit: (area) => {
-						const meta = getCharacterMeta(characterId);
-						const pool = area === 'Head' ? meta.headTapLines : meta.bodyTapLines;
+						const active = getCharacterMeta(characterId);
+						const pool = area === 'Head' ? active.headTapLines : active.bodyTapLines;
 						const pick = pool[Math.floor(Math.random() * pool.length)];
 						if (pick) {
 							currentMood = pick.mood;
@@ -144,7 +146,6 @@
 					}
 				});
 
-				const meta = getCharacterMeta(targetId);
 				await controller.loadCharacter(meta.modelUrl);
 				loadMs = Math.round(performance.now() - startTotal);
 				modelReady = true;
@@ -405,7 +406,7 @@
 			{#if speechBubble && !chatOpen}
 				<div
 					transition:fly={{ y: 6, duration: 160 }}
-					class="pointer-events-auto mb-1 max-w-[236px] rounded-2xl border border-pink-100 bg-white/95 px-3 py-2 text-[11px] leading-relaxed text-slate-700 shadow-lg backdrop-blur-md"
+					class="pointer-events-auto -mb-3 max-w-[236px] rounded-2xl border border-pink-100 bg-white/95 px-3 py-2 text-[11px] leading-relaxed text-slate-700 shadow-lg backdrop-blur-md"
 				>
 					<span class="mr-1 font-bold text-[#F04E7C]">{activeChar.shortName}：</span>
 					{speechBubble}
@@ -443,7 +444,7 @@
 					<button
 						type="button"
 						onclick={() => switchCharacter(ch.id)}
-						class="cursor-pointer rounded-full px-2 py-0.5 text-[11px] font-bold transition {characterId === ch.id
+						class="cursor-pointer rounded-full px-2 py-0.5 text-[11px] font-bold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B93]/50 {characterId === ch.id
 							? 'bg-[#FFF0F5] text-[#F04E7C] ring-1 ring-[#FF6B93]/30'
 							: 'text-slate-500 hover:text-[#F04E7C]'}"
 					>
@@ -454,7 +455,7 @@
 				<button
 					type="button"
 					onclick={() => (chatOpen = !chatOpen)}
-					class="amine-btn-primary cursor-pointer rounded-full px-2.5 py-0.5 text-[11px] font-bold"
+					class="amine-btn-primary cursor-pointer rounded-full px-2.5 py-0.5 text-[11px] font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B93]/60"
 				>
 					{chatOpen ? '隐藏聊天' : '对话'}
 				</button>
@@ -463,7 +464,7 @@
 					title="收起看板娘"
 					aria-label="收起看板娘"
 					onclick={hideStage}
-					class="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-[11px] text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+					class="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-[11px] text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
 				>
 					×
 				</button>
