@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { fly } from 'svelte/transition';
+	import { onMount } from 'svelte';
 	import {
 		ApiError,
 		chatWithMascot,
@@ -9,41 +10,54 @@
 
 	let open = $state(false);
 	let name = $state('小安');
-	let configured = $state(true);
+	let configured = $state(false);
 	let messages = $state<MascotTurn[]>([
 		{ role: 'assistant', content: '你好呀～我是站娘小安，想逛哪里都可以问我哦！' }
 	]);
 	let input = $state('');
 	let sending = $state(false);
-	let loadedInfo = $state(false);
+	let revision = 0;
 
-	async function toggleOpen() {
-		open = !open;
-		if (open && !loadedInfo) {
-			loadedInfo = true;
-			try {
-				const info = await fetchMascotInfo();
-				name = info.name;
-				configured = info.configured;
+	onMount(() => {
+		void refreshInfo();
+		window.addEventListener('mascotsettingschange', refreshInfo);
+		return () => window.removeEventListener('mascotsettingschange', refreshInfo);
+	});
+
+	async function refreshInfo() {
+		const request = ++revision;
+		try {
+			const info = await fetchMascotInfo();
+			if (request !== revision) return;
+			name = info.name;
+			configured = info.configured;
+			if (messages.length <= 1) {
 				messages = [{ role: 'assistant', content: info.greeting }];
-			} catch {
-				// keep default greeting
 			}
+		} catch {
+			if (request === revision) configured = false;
 		}
+	}
+
+	function toggleOpen() {
+		open = !open;
+		if (open) void refreshInfo();
 	}
 
 	async function handleSend(event: SubmitEvent) {
 		event.preventDefault();
 		const text = input.trim();
-		if (!text || sending) return;
+		if (!text || sending || !configured) return;
 		const history = messages.slice(-8);
 		messages = [...messages, { role: 'user', content: text }];
 		input = '';
 		sending = true;
 		try {
 			const res = await chatWithMascot(text, history);
+			name = res.name;
 			messages = [...messages, { role: 'assistant', content: res.reply }];
 		} catch (err) {
+			if (err instanceof ApiError && err.status === 503) void refreshInfo();
 			const detail = err instanceof ApiError ? err.message : '站娘暂时离线啦';
 			messages = [...messages, { role: 'assistant', content: detail }];
 		} finally {
@@ -94,7 +108,7 @@
 					name="mascot_message"
 					bind:value={input}
 					disabled={!configured || sending}
-					placeholder={configured ? '向站娘提问...' : '站娘 AI 未配置密钥'}
+					placeholder={configured ? '向站娘提问...' : '站娘暂时休息中'}
 					class="amine-input flex-1 rounded-xl px-3 py-1.5 text-xs disabled:bg-slate-50"
 				/>
 				<button

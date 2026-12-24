@@ -16,6 +16,7 @@ pub struct AppState {
     pub sessions: SessionStore,
     pub dm_hub: DmHub,
     pub http_client: reqwest::Client,
+    pub mascot_client: reqwest::Client,
     pub feed_cache: Cache<String, Arc<PostPage>>,
     pub anime_calendar_cache: Cache<String, Arc<Vec<AnimeWeekday>>>,
 }
@@ -40,6 +41,12 @@ impl AppState {
             sessions,
             dm_hub: DmHub::new(),
             http_client,
+            mascot_client: reqwest::Client::builder()
+                .connect_timeout(Duration::from_secs(8))
+                .timeout(Duration::from_secs(45))
+                .redirect(reqwest::redirect::Policy::none())
+                .build()
+                .expect("failed to build mascot client"),
             feed_cache: Cache::builder()
                 .max_capacity(256)
                 .time_to_live(Duration::from_secs(15))

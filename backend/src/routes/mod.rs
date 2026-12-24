@@ -6,6 +6,7 @@ pub mod dm;
 pub mod health;
 pub mod interact;
 pub mod mascot;
+pub mod mascot_settings;
 pub mod notifications;
 pub mod posts;
 pub mod relations;
@@ -151,6 +152,16 @@ pub fn api_v1_router() -> Router<AppState> {
         .route("/ai/mascot/info", get(mascot::mascot_info))
         .route("/ai/mascot/chat", post(mascot::mascot_chat))
         // Admin
+        .route(
+            "/admin/mascot",
+            get(mascot_settings::get_mascot_settings)
+                .put(mascot_settings::save_mascot_settings)
+                .delete(mascot_settings::reset_mascot_settings),
+        )
+        .route(
+            "/admin/mascot/test",
+            post(mascot_settings::test_mascot_settings),
+        )
         .route("/admin/activate", post(admin::activate_admin))
         .route("/admin/users", get(admin::list_users))
         .route(

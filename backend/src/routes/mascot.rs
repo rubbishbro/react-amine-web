@@ -2,6 +2,7 @@ use axum::{Json, extract::State};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use super::mascot_settings::{Settings, load};
 use crate::{error::AppError, state::AppState};
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -54,15 +55,18 @@ struct OpenAiMessage {
     tag = "ai",
     responses((status = 200, description = "Mascot metadata", body = MascotInfoResponse))
 )]
-pub async fn mascot_info(State(state): State<AppState>) -> Json<MascotInfoResponse> {
-    let name = state.config.llm_mascot_name.clone();
-    let configured = !state.config.llm_api_key.trim().is_empty();
-    Json(MascotInfoResponse {
+pub async fn mascot_info(
+    State(state): State<AppState>,
+) -> Result<Json<MascotInfoResponse>, AppError> {
+    let (settings, _) = load(&state).await?;
+    let configured = settings.configured(&state.config);
+    let name = settings.name;
+    Ok(Json(MascotInfoResponse {
         greeting: format!("你好呀～我是{name}，想逛哪里都可以问我哦！"),
         name,
         configured,
         capabilities: vec!["站内功能引导", "社团介绍", "角色扮演闲聊"],
-    })
+    }))
 }
 
 #[utoipa::path(
@@ -72,19 +76,13 @@ pub async fn mascot_info(State(state): State<AppState>) -> Json<MascotInfoRespon
     request_body = MascotChatRequest,
     responses(
         (status = 200, description = "Mascot AI reply", body = MascotChatResponse),
-        (status = 503, description = "LLM_API_KEY not configured")
+        (status = 503, description = "Mascot is disabled or not configured")
     )
 )]
 pub async fn mascot_chat(
     State(state): State<AppState>,
     Json(payload): Json<MascotChatRequest>,
 ) -> Result<Json<MascotChatResponse>, AppError> {
-    if state.config.llm_api_key.trim().is_empty() {
-        return Err(AppError::ServiceUnavailable(
-            "AI 服务未配置（LLM_API_KEY）".into(),
-        ));
-    }
-
     let message = payload.message.trim();
     if message.is_empty() || message.chars().count() > 4000 {
         return Err(AppError::BadRequest(
@@ -92,7 +90,11 @@ pub async fn mascot_chat(
         ));
     }
 
-    let name = &state.config.llm_mascot_name;
+    let (settings, _) = load(&state).await?;
+    if !settings.configured(&state.config) {
+        return Err(AppError::ServiceUnavailable("站娘暂时休息中".into()));
+    }
+    let name = &settings.name;
     let system_prompt = format!(
         "你是辽宁省实验中学动漫社社区平台的站娘「{name}」，性格友善元气、回答简洁有趣，熟悉站内帖子、番剧时间表、私信和社团活动引导。"
     );
@@ -117,40 +119,54 @@ pub async fn mascot_chat(
         "content": message
     }));
 
-    let endpoint = format!(
-        "{}/chat/completions",
-        state.config.llm_base_url.trim_end_matches('/')
-    );
+    let reply = complete(&state, &settings, messages).await?;
+    Ok(Json(MascotChatResponse {
+        name: settings.name,
+        reply,
+    }))
+}
+
+pub(super) async fn complete(
+    state: &AppState,
+    settings: &Settings,
+    messages: Vec<serde_json::Value>,
+) -> Result<String, AppError> {
+    let endpoint = format!("{}/chat/completions", settings.base_url);
     let body = serde_json::json!({
-        "model": state.config.llm_model,
+        "model": settings.model,
         "messages": messages,
-        "max_tokens": state.config.llm_mascot_max_tokens,
+        "max_tokens": settings.max_tokens,
         "temperature": 0.7
     });
 
-    let res: OpenAiChatResponse = state
-        .http_client
+    let response = state
+        .mascot_client
         .post(&endpoint)
-        .bearer_auth(&state.config.llm_api_key)
+        .bearer_auth(
+            settings
+                .key(&state.config)
+                .map_err(|_| AppError::ServiceUnavailable("站娘暂时休息中，请联系管理员".into()))?,
+        )
         .json(&body)
         .send()
         .await
-        .map_err(|e| AppError::Upstream(e.to_string()))?
-        .error_for_status()
-        .map_err(|e| AppError::Upstream(e.to_string()))?
+        .map_err(|_| AppError::ServiceUnavailable("无法连接站娘服务，请稍后再试".into()))?;
+    if !response.status().is_success() {
+        // Never forward provider response bodies or credentials.
+        return Err(AppError::ServiceUnavailable(format!(
+            "站娘服务请求失败（HTTP {}）",
+            response.status().as_u16()
+        )));
+    }
+    let res: OpenAiChatResponse = response
         .json()
         .await
-        .map_err(|e| AppError::Upstream(e.to_string()))?;
+        .map_err(|_| AppError::ServiceUnavailable("站娘服务返回格式不兼容".into()))?;
 
-    let reply = res
-        .choices
+    res.choices
         .into_iter()
         .next()
         .and_then(|c| c.message.content)
-        .unwrap_or_else(|| "小安刚才走神啦，可以再说一遍吗～".to_string());
-
-    Ok(Json(MascotChatResponse {
-        name: name.clone(),
-        reply,
-    }))
+        .filter(|s| !s.trim().is_empty())
+        .ok_or_else(|| AppError::ServiceUnavailable("站娘服务没有返回有效回复".into()))
 }

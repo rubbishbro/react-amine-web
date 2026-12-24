@@ -20,6 +20,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/mascot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_mascot_settings"];
+        put: operations["save_mascot_settings"];
+        post?: never;
+        delete: operations["reset_mascot_settings"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/mascot/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["test_mascot_settings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users": {
         parameters: {
             query?: never;
@@ -1179,6 +1211,30 @@ export interface components {
             greeting: string;
             name: string;
         };
+        MascotSettingsRequest: {
+            /** @description Empty or omitted keeps the existing key at the same endpoint. */
+            api_key?: string | null;
+            base_url: string;
+            enabled: boolean;
+            /** Format: int32 */
+            max_tokens: number;
+            model: string;
+            name: string;
+        };
+        MascotSettingsView: {
+            allowed_base_urls: string[];
+            base_url: string;
+            enabled: boolean;
+            has_key: boolean;
+            /** Format: int32 */
+            max_tokens: number;
+            model: string;
+            name: string;
+            overridden: boolean;
+        };
+        MascotTestResult: {
+            message: string;
+        };
         MascotTurn: {
             content: string;
             role: string;
@@ -1418,6 +1474,94 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    get_mascot_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Effective mascot settings without credentials */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MascotSettingsView"];
+                };
+            };
+        };
+    };
+    save_mascot_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MascotSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated mascot settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MascotSettingsView"];
+                };
+            };
+        };
+    };
+    reset_mascot_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Restored server settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MascotSettingsView"];
+                };
+            };
+        };
+    };
+    test_mascot_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MascotSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description Provider returned a reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MascotTestResult"];
+                };
             };
         };
     };
@@ -1667,7 +1811,7 @@ export interface operations {
                     "application/json": components["schemas"]["MascotChatResponse"];
                 };
             };
-            /** @description LLM_API_KEY not configured */
+            /** @description Mascot is disabled or not configured */
             503: {
                 headers: {
                     [name: string]: unknown;

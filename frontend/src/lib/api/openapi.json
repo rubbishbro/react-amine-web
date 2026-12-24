@@ -42,6 +42,102 @@
         }
       }
     },
+    "/api/v1/admin/mascot": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "get_mascot_settings",
+        "responses": {
+          "200": {
+            "description": "Effective mascot settings without credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MascotSettingsView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "save_mascot_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MascotSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated mascot settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MascotSettingsView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "reset_mascot_settings",
+        "responses": {
+          "200": {
+            "description": "Restored server settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MascotSettingsView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/mascot/test": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "test_mascot_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MascotSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Provider returned a reply",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MascotTestResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/users": {
       "get": {
         "tags": [
@@ -414,7 +510,7 @@
             }
           },
           "503": {
-            "description": "LLM_API_KEY not configured"
+            "description": "Mascot is disabled or not configured"
           }
         }
       }
@@ -3174,6 +3270,97 @@
             "type": "string"
           },
           "name": {
+            "type": "string"
+          }
+        }
+      },
+      "MascotSettingsRequest": {
+        "type": "object",
+        "required": [
+          "base_url",
+          "model",
+          "name",
+          "max_tokens",
+          "enabled"
+        ],
+        "properties": {
+          "api_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Empty or omitted keeps the existing key at the same endpoint.",
+            "writeOnly": true
+          },
+          "base_url": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "max_tokens": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "MascotSettingsView": {
+        "type": "object",
+        "required": [
+          "base_url",
+          "model",
+          "name",
+          "max_tokens",
+          "enabled",
+          "has_key",
+          "overridden",
+          "allowed_base_urls"
+        ],
+        "properties": {
+          "allowed_base_urls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "base_url": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "has_key": {
+            "type": "boolean"
+          },
+          "max_tokens": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "overridden": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MascotTestResult": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
             "type": "string"
           }
         }

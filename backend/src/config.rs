@@ -1,6 +1,8 @@
 use std::env;
 
-#[derive(Clone, Debug)]
+pub(crate) const DEV_JWT_SECRET: &str = "dev-only-jwt-secret-change-me-in-production-32b";
+
+#[derive(Clone)]
 pub struct AppConfig {
     pub environment: String,
     pub bind_addr: String,
@@ -31,6 +33,8 @@ pub struct AppConfig {
     pub upload_dir: String,
     pub private_dm_dir: String,
     pub llm_base_url: String,
+    pub llm_allowed_base_urls: Vec<String>,
+    pub mascot_config_key: Option<String>,
     pub llm_api_key: String,
     pub llm_model: String,
     pub llm_mascot_name: String,
@@ -63,7 +67,7 @@ impl AppConfig {
 
         let jwt_secret = env::var("JWT_SECRET")
             .or_else(|_| env::var("SECRET_KEY"))
-            .unwrap_or_else(|_| "dev-only-jwt-secret-change-me-in-production-32b".to_string());
+            .unwrap_or_else(|_| DEV_JWT_SECRET.to_string());
         let admin_secret_key =
             env::var("ADMIN_SECRET_KEY").unwrap_or_else(|_| "dev-only-admin-secret".to_string());
 
@@ -125,6 +129,13 @@ impl AppConfig {
         let llm_base_url =
             env::var("LLM_BASE_URL").unwrap_or_else(|_| "https://api.deepseek.com/v1".to_string());
         let llm_api_key = env::var("LLM_API_KEY").unwrap_or_default();
+        let llm_allowed_base_urls = env::var("LLM_ALLOWED_BASE_URLS")
+            .unwrap_or_default()
+            .split(',')
+            .map(|url| url.trim().trim_end_matches('/').to_owned())
+            .filter(|url| !url.is_empty())
+            .collect();
+        let mascot_config_key = env::var("MASCOT_CONFIG_KEY").ok().filter(|s| !s.is_empty());
         let llm_model = env::var("LLM_MODEL").unwrap_or_else(|_| "deepseek-chat".to_string());
         let llm_mascot_name = env::var("LLM_MASCOT_NAME").unwrap_or_else(|_| "小安".to_string());
         let llm_mascot_max_tokens = env::var("LLM_MASCOT_MAX_TOKENS")
@@ -171,6 +182,8 @@ impl AppConfig {
             upload_dir,
             private_dm_dir,
             llm_base_url,
+            llm_allowed_base_urls,
+            mascot_config_key,
             llm_api_key,
             llm_model,
             llm_mascot_name,

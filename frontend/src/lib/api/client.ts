@@ -27,6 +27,8 @@ export type UploadResponse = components['schemas']['UploadResponse'];
 export type MascotInfoResponse = components['schemas']['MascotInfoResponse'];
 export type MascotChatResponse = components['schemas']['MascotChatResponse'];
 export type MascotTurn = components['schemas']['MascotTurn'];
+export type MascotSettings = components['schemas']['MascotSettingsView'];
+export type MascotSettingsInput = components['schemas']['MascotSettingsRequest'];
 
 const CSRF_COOKIE = 'aw_csrf_token';
 const REFRESH_LOCK_KEY = 'aw-refresh-lock';
@@ -492,6 +494,27 @@ export function chatWithMascot(
 	return apiJson<MascotChatResponse>('/api/v1/ai/mascot/chat', {
 		method: 'POST',
 		body: JSON.stringify({ message, history })
+	});
+}
+
+const mascotSettingsUrl = '/api/v1/admin/mascot';
+
+export function getMascotSettings() {
+	return apiJson<MascotSettings>(mascotSettingsUrl, { cache: 'no-store' });
+}
+
+export function saveMascotSettings(input: MascotSettingsInput) {
+	return apiJson<MascotSettings>(mascotSettingsUrl, { method: 'PUT', body: JSON.stringify(input) });
+}
+
+export function resetMascotSettings() {
+	return apiJson<MascotSettings>(mascotSettingsUrl, { method: 'DELETE' });
+}
+
+export function testMascotSettings(input: MascotSettingsInput) {
+	return apiJson<components['schemas']['MascotTestResult']>(mascotSettingsUrl + '/test', {
+		method: 'POST',
+		body: JSON.stringify(input)
 	});
 }
 
