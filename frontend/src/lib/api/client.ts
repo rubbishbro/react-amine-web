@@ -2,6 +2,14 @@ import type { components } from './schema';
 
 export type PostPublic = components['schemas']['PostPublic'];
 export type PostPage = components['schemas']['PostPage'];
+export type PostCreateRequest = components['schemas']['PostCreateRequest'];
+export type PostUpdateRequest = components['schemas']['PostUpdateRequest'];
+export type CommentWithAuthor = components['schemas']['CommentWithAuthor'];
+export type CommentLikeResponse = components['schemas']['CommentLikeResponse'];
+export type LikeToggleResponse = components['schemas']['LikeToggleResponse'];
+export type FavoriteToggleResponse = components['schemas']['FavoriteToggleResponse'];
+export type PostInteractionStatus = components['schemas']['PostInteractionStatus'];
+export type SearchAllResponse = components['schemas']['SearchAllResponse'];
 export type AnimeWeekday = components['schemas']['AnimeWeekday'];
 export type HealthResponse = components['schemas']['HealthResponse'];
 export type UserMe = components['schemas']['UserMe'];
@@ -168,7 +176,7 @@ export async function apiJson<T>(
 	return (await res.json()) as T;
 }
 
-// --- Posts & Anime ---
+// --- Posts & Markdown ---
 
 export function fetchPosts(
 	params: { skip?: number; limit?: number; category?: string } = {},
@@ -184,6 +192,91 @@ export function fetchPosts(
 
 export function fetchPostById(id: number, customFetch: typeof fetch = fetch): Promise<PostPublic> {
 	return apiJson<PostPublic>(`/api/v1/posts/${id}`, {}, customFetch);
+}
+
+export function createPost(payload: PostCreateRequest): Promise<PostPublic> {
+	return apiJson<PostPublic>('/api/v1/posts', {
+		method: 'POST',
+		body: JSON.stringify(payload)
+	});
+}
+
+export function updatePost(id: number, payload: PostUpdateRequest): Promise<PostPublic> {
+	return apiJson<PostPublic>(`/api/v1/posts/${id}`, {
+		method: 'PUT',
+		body: JSON.stringify(payload)
+	});
+}
+
+export function deletePost(id: number): Promise<PostPublic> {
+	return apiJson<PostPublic>(`/api/v1/posts/${id}`, { method: 'DELETE' });
+}
+
+export function setPostPinned(id: number, pinned: boolean): Promise<PostPublic> {
+	return apiJson<PostPublic>(`/api/v1/posts/${id}/pin`, {
+		method: pinned ? 'POST' : 'DELETE'
+	});
+}
+
+export function previewMarkdown(content: string): Promise<{ html: string }> {
+	return apiJson<{ html: string }>('/api/v1/posts/preview', {
+		method: 'POST',
+		body: JSON.stringify({ content })
+	});
+}
+
+// --- Comments ---
+
+export function fetchPostComments(
+	postId: number,
+	customFetch: typeof fetch = fetch
+): Promise<CommentWithAuthor[]> {
+	return apiJson<CommentWithAuthor[]>(`/api/v1/comments/post/${postId}`, {}, customFetch);
+}
+
+export function createComment(payload: {
+	post_id: number;
+	content: string;
+	parent_id?: number | null;
+}): Promise<CommentWithAuthor> {
+	return apiJson<CommentWithAuthor>('/api/v1/comments', {
+		method: 'POST',
+		body: JSON.stringify(payload)
+	});
+}
+
+export function deleteComment(commentId: number): Promise<{ message: string }> {
+	return apiJson<{ message: string }>(`/api/v1/comments/${commentId}`, { method: 'DELETE' });
+}
+
+export function toggleCommentLike(commentId: number): Promise<CommentLikeResponse> {
+	return apiJson<CommentLikeResponse>(`/api/v1/comments/${commentId}/like`, { method: 'POST' });
+}
+
+// --- Interactions ---
+
+export function togglePostLike(postId: number): Promise<LikeToggleResponse> {
+	return apiJson<LikeToggleResponse>(`/api/v1/interact/posts/${postId}/like`, { method: 'POST' });
+}
+
+export function togglePostFavorite(postId: number): Promise<FavoriteToggleResponse> {
+	return apiJson<FavoriteToggleResponse>(`/api/v1/interact/posts/${postId}/favorite`, {
+		method: 'POST'
+	});
+}
+
+export function fetchMyPostInteraction(
+	postId: number,
+	customFetch: typeof fetch = fetch
+): Promise<PostInteractionStatus> {
+	return apiJson<PostInteractionStatus>(`/api/v1/interact/posts/${postId}/me`, {}, customFetch, false);
+}
+
+// --- Search & Anime ---
+
+export function searchAll(q: string, customFetch: typeof fetch = fetch): Promise<SearchAllResponse> {
+	const qs = new URLSearchParams({ q });
+	return apiJson<SearchAllResponse>(`/api/v1/search/all?${qs.toString()}`, {}, customFetch);
 }
 
 export function fetchAnimeCalendar(customFetch: typeof fetch = fetch): Promise<AnimeWeekday[]> {
