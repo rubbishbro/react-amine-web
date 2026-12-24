@@ -27,8 +27,26 @@ async fn main() {
         .await
         .expect("failed to run SQLx migrations");
 
+    let redis_conn = match &config.redis_url {
+        Some(url) => {
+            let client = redis::Client::open(url.as_str()).expect("invalid REDIS_URL");
+            let conn = redis::aio::ConnectionManager::new(client)
+                .await
+                .expect("failed to connect to Redis");
+            tracing::info!("connected to Redis session store");
+            Some(conn)
+        }
+        None => {
+            if config.is_production() {
+                panic!("REDIS_URL is required in production");
+            }
+            tracing::warn!("REDIS_URL not set; using in-memory session store (dev only)");
+            None
+        }
+    };
+
     let bind_addr = config.bind_addr.clone();
-    let app = build_app(AppState::new(config, Some(pool)));
+    let app = build_app(AppState::new(config, Some(pool), redis_conn));
 
     let listener = TcpListener::bind(&bind_addr)
         .await

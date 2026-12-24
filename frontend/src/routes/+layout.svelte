@@ -1,6 +1,8 @@
 <script lang="ts">
 	import '../app.css';
+	import { onMount } from 'svelte';
 	import { page } from '$app/state';
+	import { auth } from '$lib/stores/auth.svelte';
 
 	let { children } = $props();
 
@@ -9,6 +11,13 @@
 		{ href: '/anime', label: '季度新番' },
 		{ href: '/about', label: '社团介绍' }
 	];
+
+	onMount(() => {
+		void auth.init();
+		const onExpired = () => auth.setUser(null);
+		window.addEventListener('aw:session-expired', onExpired);
+		return () => window.removeEventListener('aw:session-expired', onExpired);
+	});
 </script>
 
 <div class="min-h-screen flex flex-col">
@@ -19,18 +28,39 @@
 				LNSY 动漫社
 			</a>
 
-			<nav class="flex items-center gap-1 text-sm">
-				{#each navItems as item (item.href)}
+			<div class="flex items-center gap-2">
+				<nav class="flex items-center gap-1 text-sm">
+					{#each navItems as item (item.href)}
+						<a
+							href={item.href}
+							class="rounded-lg px-3 py-1.5 font-medium transition-colors {page.url.pathname === item.href
+								? 'bg-pink-50 text-pink-600'
+								: 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}"
+						>
+							{item.label}
+						</a>
+					{/each}
+				</nav>
+
+				{#if auth.user}
 					<a
-						href={item.href}
-						class="rounded-lg px-3 py-1.5 font-medium transition-colors {page.url.pathname === item.href
-							? 'bg-pink-50 text-pink-600'
-							: 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}"
+						href="/profile"
+						class="ml-1 flex items-center gap-1.5 rounded-full bg-pink-50 px-3 py-1.5 text-xs font-semibold text-pink-700 transition hover:bg-pink-100"
 					>
-						{item.label}
+						<span class="inline-flex h-5 w-5 items-center justify-center rounded-full bg-pink-600 text-[11px] text-white">
+							{auth.user.username.slice(0, 1).toUpperCase()}
+						</span>
+						<span class="max-w-24 truncate">{auth.user.username}</span>
 					</a>
-				{/each}
-			</nav>
+				{:else}
+					<a
+						href="/login"
+						class="ml-1 rounded-full bg-pink-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-pink-700"
+					>
+						登录
+					</a>
+				{/if}
+			</div>
 		</div>
 	</header>
 

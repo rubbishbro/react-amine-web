@@ -7,6 +7,27 @@ pub struct AppConfig {
     pub database_url: String,
     pub redis_url: Option<String>,
     pub cors_origins: Vec<String>,
+    pub jwt_secret: String,
+    pub jwt_issuer: String,
+    pub jwt_audience: String,
+    pub access_token_expire_minutes: i64,
+    pub refresh_token_expire_days: i64,
+    pub access_cookie_name: String,
+    pub refresh_cookie_name: String,
+    pub csrf_cookie_name: String,
+    pub cookie_domain: Option<String>,
+    pub admin_secret_key: String,
+    pub smtp_host: Option<String>,
+    pub smtp_port: u16,
+    pub smtp_username: Option<String>,
+    pub smtp_password: Option<String>,
+    pub smtp_from_email: Option<String>,
+    pub smtp_use_tls: bool,
+    pub email_code_expire_minutes: u64,
+    pub email_code_send_cooldown_seconds: u64,
+    pub email_code_debug: bool,
+    pub qiniu_domain: String,
+    pub r2_public_domain: String,
     pub bangumi_api_base: String,
     pub bangumi_user_agent: String,
     pub bangumi_cache_seconds: u64,
@@ -23,14 +44,73 @@ impl AppConfig {
         let redis_url = env::var("REDIS_URL").ok().filter(|s| !s.trim().is_empty());
 
         let cors_origins = env::var("CORS_ORIGINS")
+            .or_else(|_| env::var("BACKEND_CORS_ORIGINS"))
             .unwrap_or_else(|_| {
-                "http://localhost:5173,http://127.0.0.1:5173,https://www.lnssy-cykj.online,https://lnssy-cykj.online"
+                "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,https://www.lnssy-cykj.online,https://lnssy-cykj.online"
                     .to_string()
             })
             .split(',')
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
             .collect();
+
+        let jwt_secret = env::var("JWT_SECRET")
+            .or_else(|_| env::var("SECRET_KEY"))
+            .unwrap_or_else(|_| "dev-only-jwt-secret-change-me-in-production-32b".to_string());
+        let admin_secret_key =
+            env::var("ADMIN_SECRET_KEY").unwrap_or_else(|_| "dev-only-admin-secret".to_string());
+
+        let access_token_expire_minutes = env::var("BROWSER_ACCESS_TOKEN_EXPIRE_MINUTES")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(60);
+        let refresh_token_expire_days = env::var("REFRESH_TOKEN_EXPIRE_DAYS")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(7);
+
+        let cookie_domain = env::var("COOKIE_DOMAIN")
+            .ok()
+            .filter(|s| !s.trim().is_empty())
+            .or_else(|| {
+                if environment.eq_ignore_ascii_case("production") {
+                    Some(".lnssy-cykj.online".to_string())
+                } else {
+                    None
+                }
+            });
+
+        let smtp_host = env::var("SMTP_HOST").ok().filter(|s| !s.trim().is_empty());
+        let smtp_port = env::var("SMTP_PORT")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(587);
+        let smtp_username = env::var("SMTP_USERNAME")
+            .ok()
+            .filter(|s| !s.trim().is_empty());
+        let smtp_password = env::var("SMTP_PASSWORD")
+            .ok()
+            .filter(|s| !s.trim().is_empty());
+        let smtp_from_email = env::var("SMTP_FROM_EMAIL")
+            .ok()
+            .filter(|s| !s.trim().is_empty());
+        let smtp_use_tls = env::var("SMTP_USE_TLS")
+            .map(|s| !matches!(s.to_ascii_lowercase().as_str(), "false" | "0" | "no"))
+            .unwrap_or(true);
+        let email_code_expire_minutes = env::var("EMAIL_CODE_EXPIRE_MINUTES")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(10);
+        let email_code_send_cooldown_seconds = env::var("EMAIL_CODE_SEND_COOLDOWN_SECONDS")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(60);
+        let email_code_debug = env::var("EMAIL_CODE_DEBUG")
+            .map(|s| matches!(s.to_ascii_lowercase().as_str(), "true" | "1" | "yes"))
+            .unwrap_or_else(|_| !environment.eq_ignore_ascii_case("production"));
+
+        let qiniu_domain = env::var("QINIU_DOMAIN").unwrap_or_default();
+        let r2_public_domain = env::var("R2_PUBLIC_DOMAIN").unwrap_or_default();
 
         let bangumi_api_base =
             env::var("BANGUMI_API_BASE").unwrap_or_else(|_| "https://api.bgm.tv".to_string());
@@ -47,6 +127,27 @@ impl AppConfig {
             database_url,
             redis_url,
             cors_origins,
+            jwt_secret,
+            jwt_issuer: "amine-web-api".to_string(),
+            jwt_audience: "amine-web-browser".to_string(),
+            access_token_expire_minutes,
+            refresh_token_expire_days,
+            access_cookie_name: "aw_access_token".to_string(),
+            refresh_cookie_name: "aw_refresh_token".to_string(),
+            csrf_cookie_name: "aw_csrf_token".to_string(),
+            cookie_domain,
+            admin_secret_key,
+            smtp_host,
+            smtp_port,
+            smtp_username,
+            smtp_password,
+            smtp_from_email,
+            smtp_use_tls,
+            email_code_expire_minutes,
+            email_code_send_cooldown_seconds,
+            email_code_debug,
+            qiniu_domain,
+            r2_public_domain,
             bangumi_api_base,
             bangumi_user_agent,
             bangumi_cache_seconds,
