@@ -127,8 +127,8 @@
 				const meta = getCharacterMeta(targetId);
 				controller = await createLive2DStage({
 					canvas: canvasEl,
-					width: 224,
-					height: 268,
+					width: 216,
+					height: 244,
 					initialModelUrl: meta.modelUrl,
 					onHit: (area) => {
 						const active = getCharacterMeta(characterId);
@@ -291,12 +291,12 @@
 	});
 </script>
 
-<div class="vt-mascot pointer-events-none fixed right-3 bottom-3 z-40 flex flex-col items-end gap-2 sm:right-5 sm:bottom-5">
-	<!-- Chat Drawer -->
+<div class="vt-mascot pointer-events-none fixed right-3 bottom-3 z-40 flex flex-col items-end gap-1.5 sm:right-4 sm:bottom-4 sm:flex-row sm:items-end sm:gap-2">
+	<!-- Chat Drawer (docked snugly to the LEFT of Live2D on desktop, stacked tightly on mobile) -->
 	{#if chatOpen}
 		<div
-			transition:fly={{ y: 12, duration: 180 }}
-			class="pointer-events-auto flex h-[410px] w-[320px] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-2xl border border-pink-100 bg-white/95 shadow-2xl backdrop-blur-md"
+			transition:fly={{ x: 14, y: 8, duration: 180 }}
+			class="pointer-events-auto flex h-[384px] w-[312px] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-2xl border border-pink-100 bg-white/95 shadow-2xl backdrop-blur-md sm:mb-1"
 		>
 			<!-- Drawer Header -->
 			<div class="bg-gradient-to-r from-[#FF6B93] via-[#8B7CF6] to-[#38BDF8] px-3.5 py-2.5 text-white">
@@ -401,24 +401,24 @@
 
 	<!-- Live2D Stage (Desktop idle auto-fade / Mobile on-demand) -->
 	{#if stageVisible}
-		<div transition:fade={{ duration: 220 }} class="relative flex flex-col items-end">
-			<!-- Speech Bubble above character -->
+		<div transition:fade={{ duration: 220 }} class="relative flex shrink-0 flex-col items-end">
+			<!-- Speech Bubble snugly above character -->
 			{#if speechBubble && !chatOpen}
 				<div
 					transition:fly={{ y: 6, duration: 160 }}
-					class="pointer-events-auto -mb-3 max-w-[236px] rounded-2xl border border-pink-100 bg-white/95 px-3 py-2 text-[11px] leading-relaxed text-slate-700 shadow-lg backdrop-blur-md"
+					class="pointer-events-auto -mb-2 max-w-[224px] rounded-2xl border border-pink-100 bg-white/95 px-3 py-2 text-[11px] leading-relaxed text-slate-700 shadow-lg backdrop-blur-md"
 				>
 					<span class="mr-1 font-bold text-[#F04E7C]">{activeChar.shortName}：</span>
 					{speechBubble}
 				</div>
 			{/if}
 
-			<!-- Live2D WebGL Canvas -->
-			<div class="relative h-[268px] w-[224px]">
+			<!-- Live2D WebGL Canvas (trimmed headroom so zero awkward whitespace) -->
+			<div class="relative h-[244px] w-[216px]">
 				<canvas
 					bind:this={canvasEl}
-					width="224"
-					height="268"
+					width="216"
+					height="244"
 					title="点击{activeChar.shortName}互动"
 					class="pointer-events-auto block h-full w-full cursor-pointer transition-opacity duration-300 {modelReady
 						? 'opacity-100'

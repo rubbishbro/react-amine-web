@@ -200,10 +200,10 @@ export async function createLive2DStage(options: Live2DStageOptions): Promise<Li
 	function fitModel(model: Live2DModelType) {
 		const naturalW = model.width || 1;
 		const naturalH = model.height || 1;
-		const scale = Math.min((options.width * 0.94) / naturalW, (options.height * 0.96) / naturalH);
+		const scale = Math.min((options.width * 0.96) / naturalW, (options.height * 0.98) / naturalH);
 		model.scale.set(scale);
 		model.anchor.set(0.5, 1);
-		model.position.set(options.width * 0.5, options.height * 1.02);
+		model.position.set(options.width * 0.5, options.height * 1.03);
 	}
 
 	async function loadCharacter(modelUrl: string): Promise<{ loadMs: number }> {
