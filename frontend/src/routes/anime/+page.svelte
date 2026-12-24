@@ -1,39 +1,14 @@
 <script lang="ts">
 	import type { PageData } from './$types';
+	import AnimeCard from '$lib/components/AnimeCard.svelte';
+	import { broadcastDay } from '$lib/anime';
 
 	let { data }: { data: PageData } = $props();
 
-	// Default to today's weekday (Bangumi: 1=Mon .. 7=Sun -> index 0..6)
-	function todayWeekdayIndex(days: PageData['days']): number {
-		const jsDay = new Date().getDay(); // 0=Sun..6=Sat
-		const bgmId = jsDay === 0 ? 7 : jsDay;
-		const found = days.findIndex((d) => d.weekday_id === bgmId);
-		return found >= 0 ? found : 0;
-	}
-
 	let selectedIdx = $state<number | null>(null);
-	let todayIdx = $derived(todayWeekdayIndex(data.days));
-	let activeDay = $derived(selectedIdx ?? todayIdx);
+	let todayIdx = $derived(data.days.findIndex((day) => day.weekday_id === broadcastDay()));
+	let activeDay = $derived(selectedIdx ?? Math.max(0, todayIdx));
 	let currentDay = $derived(data.days[activeDay] ?? null);
-
-	// Track landscape 16:9 covers so we use object-contain over a blurred backdrop instead of cropping title text
-	let wideCovers = $state<Record<string, boolean>>({});
-
-	function coverKeyOf(item: { id?: number | null; name?: string | null }): string {
-		return String(item.id ?? item.name ?? '');
-	}
-
-	function isWideCover(item: { id?: number | null; name?: string | null }): boolean {
-		return Boolean(wideCovers[coverKeyOf(item)]);
-	}
-
-	function handleCoverLoad(item: { id?: number | null; name?: string | null }, event: Event) {
-		const key = coverKeyOf(item);
-		const img = event.currentTarget as HTMLImageElement;
-		if (img.naturalWidth > img.naturalHeight * 1.05 && !wideCovers[key]) {
-			wideCovers = { ...wideCovers, [key]: true };
-		}
-	}
 </script>
 
 <svelte:head>
@@ -47,13 +22,13 @@
 			<div>
 				<div class="mb-2 inline-flex items-center gap-1.5 rounded-full bg-white/18 px-3 py-0.5 text-[11px] font-bold text-white ring-1 ring-white/30">
 					<span>📺</span>
-					<span>Bangumi 番组计划 · 高清直出</span>
+					<span>放送资料来自 <a class="underline" href="https://daily.animecat.top/" target="_blank" rel="noreferrer">Animecat</a> 与 <a class="underline" href="https://bgm.tv/" target="_blank" rel="noreferrer">Bangumi 番组计划</a></span>
 				</div>
 				<h1 class="text-2xl font-extrabold tracking-tight drop-shadow-xs sm:text-3xl">
 					季度新番放送表
 				</h1>
 				<p class="mt-1.5 text-sm text-white/92">
-					按日极速切换高清海报，服务端 Moka 毫秒缓存，点击卡片直达 Bangumi 详情
+					选择星期查看当天放送的作品，点击海报查看番剧详情。
 				</p>
 			</div>
 
@@ -99,60 +74,7 @@
 			{#key activeDay}
 				<div class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
 					{#each currentDay.items as item, idx (item.id ?? item.name)}
-						<a
-							href={item.url}
-							target="_blank"
-							rel="noopener noreferrer"
-							style="--stagger:{idx}"
-							class="amine-post-card amine-card-enter group flex flex-col overflow-hidden"
-						>
-							<div class="relative aspect-[3/4] w-full overflow-hidden bg-slate-100">
-								{#if item.image}
-									{#if isWideCover(item)}
-										<img
-											src={item.image}
-											alt=""
-											aria-hidden="true"
-											referrerpolicy="no-referrer"
-											class="absolute inset-0 h-full w-full scale-110 object-cover opacity-55 blur-md"
-										/>
-									{/if}
-									<img
-										src={item.image}
-										alt={item.name_cn}
-										loading={idx < 4 ? 'eager' : 'lazy'}
-										fetchpriority={idx < 4 ? 'high' : 'auto'}
-										decoding="async"
-										referrerpolicy="no-referrer"
-										onload={(e) => handleCoverLoad(item, e)}
-										class="relative z-10 h-full w-full transition-transform duration-300 group-hover:scale-[1.04] {isWideCover(item)
-											? 'object-contain p-1.5 drop-shadow-sm'
-											: 'object-cover'}"
-									/>
-								{/if}
-
-								{#if item.score}
-									<span class="absolute top-2.5 right-2.5 z-20 rounded-full bg-slate-900/75 px-2.5 py-0.5 text-[11px] font-bold text-amber-300 shadow-xs backdrop-blur-xs">
-										★ {item.score.toFixed(1)}
-									</span>
-								{/if}
-							</div>
-
-							<div class="flex flex-1 flex-col p-3.5">
-								<h2 class="line-clamp-2 text-[13px] font-bold leading-snug text-slate-800 transition-colors group-hover:text-[#F04E7C]">
-									{item.name_cn}
-								</h2>
-								{#if item.name && item.name !== item.name_cn}
-									<p class="mt-1 line-clamp-1 text-[11px] text-slate-400">{item.name}</p>
-								{/if}
-								<div class="mt-auto flex items-center justify-between pt-2.5 text-[11px]">
-									<span class="font-medium text-sky-600">{item.air_date || '热播中'}</span>
-									<span class="text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-[#F04E7C]">
-										详情 →
-									</span>
-								</div>
-							</div>
-						</a>
+						<AnimeCard {item} {idx} />
 					{/each}
 				</div>
 			{/key}
@@ -164,7 +86,7 @@
 			<div class="flex items-center justify-between">
 				<h2 class="text-base font-extrabold text-slate-800">💬 社团新番讨论</h2>
 				<a
-					href="/?category={encodeURIComponent('季度新番')}"
+					href="/posts?category={encodeURIComponent('季度新番')}"
 					class="text-xs font-semibold text-[#F04E7C] hover:underline"
 				>
 					查看全部 →

@@ -1,6 +1,6 @@
 use axum::{
     Json,
-    extract::{Multipart, Query, State},
+    extract::{Multipart, Path, Query, State},
     http::{HeaderMap, HeaderValue, header},
     response::IntoResponse,
 };
@@ -14,6 +14,39 @@ use uuid::Uuid;
 use crate::{auth_extract::AuthUser, error::AppError, state::AppState};
 
 const MAX_UPLOAD_BYTES: usize = 10 * 1024 * 1024; // 10 MB
+pub(crate) const MAX_MULTIPART_BYTES: usize = MAX_UPLOAD_BYTES + 1024 * 1024;
+
+pub async fn public_media(
+    State(state): State<AppState>,
+    Path(filename): Path<String>,
+) -> Result<impl IntoResponse, AppError> {
+    let missing = || AppError::NotFound("文件不存在".into());
+    let (id, ext) = filename.split_once('.').ok_or_else(missing)?;
+    if id.len() != 32 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(missing());
+    }
+    let mime = match ext {
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "png" => "image/png",
+        "webp" => "image/webp",
+        "avif" => "image/avif",
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        "mp4" => "video/mp4",
+        _ => return Err(missing()),
+    };
+    let file = PathBuf::from(&state.config.upload_dir).join(filename);
+    let data = tokio::fs::read(file).await.map_err(|_| missing())?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, mime),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+        ],
+        data,
+    ))
+}
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct UploadResponse {

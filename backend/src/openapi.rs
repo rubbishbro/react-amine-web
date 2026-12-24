@@ -8,8 +8,9 @@ use crate::{
         },
         anime::{self, AnimeItem, AnimeWeekday},
         auth::{
-            self, BrowserLoginRequest, EmailCodeSendRequest, EmailCodeSendResponse,
-            MessageResponse, PasswordResetRequest, RegisterByEmailRequest,
+            self, BrowserLoginRequest, EmailChangeCodes, EmailChangeConfirmation,
+            EmailChangeRequest, EmailCodeSendRequest, EmailCodeSendResponse, MessageResponse,
+            PasswordResetRequest, RegisterByEmailRequest,
         },
         comments::{
             self, CommentCountResponse, CommentCreateRequest, CommentLikeResponse,
@@ -17,7 +18,7 @@ use crate::{
         },
         dm::{
             self, DeletedMessageResponse, DmMessageOut, DmThreadSummary, MarkedReadResponse,
-            SendMessageRequest, WsTicketResponse,
+            ReadMessagesRequest, SendMessageRequest, WsTicketResponse,
         },
         health::{self, HealthResponse},
         interact::{
@@ -25,6 +26,7 @@ use crate::{
             PostInteractionStatus,
         },
         mascot::{self, MascotChatRequest, MascotChatResponse, MascotInfoResponse, MascotTurn},
+        mascot_settings::{self, MascotSettingsRequest, MascotSettingsView, MascotTestResult},
         notifications::{
             self, AnnouncementCreateRequest, AnnouncementOut, DeletedCountResponse,
             MarkedCountResponse, NotificationOut, UnreadCountResponse,
@@ -55,6 +57,8 @@ use crate::{
         auth::send_email_code,
         auth::register_by_email,
         auth::reset_password,
+        auth::request_email_change,
+        auth::confirm_email_change,
         users::get_me,
         users::update_me,
         users::get_by_username,
@@ -111,6 +115,10 @@ use crate::{
         search::search_all,
         mascot::mascot_info,
         mascot::mascot_chat,
+        mascot_settings::get_mascot_settings,
+        mascot_settings::save_mascot_settings,
+        mascot_settings::reset_mascot_settings,
+        mascot_settings::test_mascot_settings,
         admin::activate_admin,
         admin::list_users,
         admin::get_user,
@@ -122,6 +130,7 @@ use crate::{
         admin::unban_user,
         admin::delete_user,
         anime::anime_calendar,
+        anime::anime_cover,
     ),
     components(schemas(
         ErrorBody,
@@ -129,6 +138,9 @@ use crate::{
         BrowserLoginRequest,
         EmailCodeSendRequest,
         EmailCodeSendResponse,
+        EmailChangeRequest,
+        EmailChangeCodes,
+        EmailChangeConfirmation,
         RegisterByEmailRequest,
         PasswordResetRequest,
         MessageResponse,
@@ -164,6 +176,7 @@ use crate::{
         DmThreadSummary,
         SendMessageRequest,
         MarkedReadResponse,
+        ReadMessagesRequest,
         DeletedMessageResponse,
         WsTicketResponse,
         UploadResponse,
@@ -173,6 +186,9 @@ use crate::{
         MascotTurn,
         MascotChatRequest,
         MascotChatResponse,
+        MascotSettingsRequest,
+        MascotSettingsView,
+        MascotTestResult,
         ActivateAdminRequest,
         SetTitleRequest,
         SetRoleRequest,
@@ -195,7 +211,7 @@ use crate::{
         (name = "search", description = "Keyword & #tag search"),
         (name = "ai", description = "Mascot AI chat"),
         (name = "admin", description = "Admin moderation & user management"),
-        (name = "anime", description = "Bangumi seasonal anime schedule"),
+        (name = "anime", description = "Animecat and Bangumi weekly schedule"),
     )
 )]
 pub struct ApiDoc;

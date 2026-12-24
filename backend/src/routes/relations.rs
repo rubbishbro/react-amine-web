@@ -25,10 +25,14 @@ pub struct RelationStatus {
     pub is_followed_by: bool,
 }
 
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
 pub struct UserRelationStats {
     pub follower_count: i64,
     pub following_count: i64,
+    pub post_count: i64,
+    pub views: i64,
+    pub likes: i64,
+    pub favorites: i64,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -427,7 +431,7 @@ pub async fn get_relation_status(
     path = "/api/v1/users/{user_id}/stats",
     tag = "relations",
     params(("user_id" = i32, Path, description = "User ID")),
-    responses((status = 200, description = "Follower and following counts", body = UserRelationStats))
+    responses((status = 200, description = "Follow counts and totals for all published posts", body = UserRelationStats))
 )]
 pub async fn get_user_stats(
     State(state): State<AppState>,
@@ -438,19 +442,19 @@ pub async fn get_user_stats(
         .as_ref()
         .ok_or_else(|| AppError::Internal("Database pool is not initialized".into()))?;
 
-    let (follower_count, following_count): (i64, i64) = sqlx::query_as(
+    let stats = sqlx::query_as::<_, UserRelationStats>(
         r#"
         SELECT
-            (SELECT COUNT(*) FROM public.user_relation WHERE to_user_id = $1 AND relation_type = 'FOLLOW'::public.relationtype),
-            (SELECT COUNT(*) FROM public.user_relation WHERE from_user_id = $1 AND relation_type = 'FOLLOW'::public.relationtype)
+            (SELECT COUNT(*) FROM public.user_relation WHERE to_user_id = $1 AND relation_type = 'FOLLOW'::public.relationtype) AS follower_count,
+            (SELECT COUNT(*) FROM public.user_relation WHERE from_user_id = $1 AND relation_type = 'FOLLOW'::public.relationtype) AS following_count,
+            COUNT(*) AS post_count, COALESCE(SUM(views), 0) AS views,
+            COALESCE(SUM(likes_count), 0) AS likes, COALESCE(SUM(favorites_count), 0) AS favorites
+        FROM public.post WHERE author_id = $1 AND is_published = TRUE
         "#,
     )
     .bind(user_id)
     .fetch_one(pool)
     .await?;
 
-    Ok(Json(UserRelationStats {
-        follower_count,
-        following_count,
-    }))
+    Ok(Json(stats))
 }

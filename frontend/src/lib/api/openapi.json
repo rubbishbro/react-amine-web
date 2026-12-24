@@ -42,6 +42,102 @@
         }
       }
     },
+    "/api/v1/admin/mascot": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "get_mascot_settings",
+        "responses": {
+          "200": {
+            "description": "Effective mascot settings without credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MascotSettingsView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "save_mascot_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MascotSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated mascot settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MascotSettingsView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "reset_mascot_settings",
+        "responses": {
+          "200": {
+            "description": "Restored server settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MascotSettingsView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/mascot/test": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "test_mascot_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MascotSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Provider returned a reply",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MascotTestResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/users": {
       "get": {
         "tags": [
@@ -415,6 +511,9 @@
           },
           "400": {
             "description": "Invalid message"
+          },
+          "503": {
+            "description": "Mascot disabled or provider unavailable"
           }
         }
       }
@@ -458,6 +557,46 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/anime/covers/{id}": {
+      "get": {
+        "tags": [
+          "anime"
+        ],
+        "operationId": "anime_cover",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Current subject ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cached JPEG, PNG, WebP or GIF poster",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No poster available"
           }
         }
       }
@@ -984,6 +1123,19 @@
             }
           },
           {
+            "name": "before_id",
+            "in": "query",
+            "description": "Fetch the page immediately before this message in the same conversation.",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32"
+            }
+          },
+          {
             "name": "skip",
             "in": "query",
             "required": false,
@@ -1004,7 +1156,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Messages in thread (auto-marks incoming as read)",
+            "description": "Latest page in chronological order, without changing read status",
             "content": {
               "application/json": {
                 "schema": {
@@ -1037,6 +1189,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadMessagesRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Marked incoming messages read",
@@ -1662,6 +1824,15 @@
               ],
               "format": "int32"
             }
+          },
+          {
+            "name": "latest",
+            "in": "query",
+            "description": "Sort strictly by publication date instead of prioritizing pinned posts.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -1948,6 +2119,24 @@
             }
           },
           {
+            "name": "post_skip",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "user_skip",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
             "name": "post_limit",
             "in": "query",
             "required": false,
@@ -2175,6 +2364,66 @@
                   "items": {
                     "$ref": "#/components/schemas/UserPublic"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/me/email": {
+      "put": {
+        "tags": [
+          "users"
+        ],
+        "operationId": "confirm_email_change",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailChangeConfirmation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Email updated and sessions revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/me/email/codes": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "operationId": "request_email_change",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Codes sent to current and proposed addresses",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailChangeCodes"
                 }
               }
             }
@@ -2548,7 +2797,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Follower and following counts",
+            "description": "Follow counts and totals for all published posts",
             "content": {
               "application/json": {
                 "schema": {
@@ -2953,6 +3202,71 @@
           }
         }
       },
+      "EmailChangeCodes": {
+        "type": "object",
+        "required": [
+          "cooldown_seconds",
+          "expires_in_seconds"
+        ],
+        "properties": {
+          "cooldown_seconds": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "debug_codes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "expires_in_seconds": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "EmailChangeConfirmation": {
+        "type": "object",
+        "required": [
+          "new_email",
+          "old_code",
+          "new_code"
+        ],
+        "properties": {
+          "new_code": {
+            "type": "string"
+          },
+          "new_email": {
+            "type": "string"
+          },
+          "old_code": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "EmailChangeRequest": {
+        "type": "object",
+        "required": [
+          "new_email",
+          "current_password"
+        ],
+        "properties": {
+          "current_password": {
+            "type": "string",
+            "writeOnly": true
+          },
+          "new_email": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "EmailCodeSendRequest": {
         "type": "object",
         "required": [
@@ -3196,6 +3510,101 @@
             "type": "boolean"
           },
           "name": {
+            "type": "string"
+          }
+        }
+      },
+      "MascotSettingsRequest": {
+        "type": "object",
+        "required": [
+          "base_url",
+          "model",
+          "name",
+          "max_tokens",
+          "enabled"
+        ],
+        "properties": {
+          "api_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Empty or omitted keeps the existing key at the same endpoint.",
+            "writeOnly": true
+          },
+          "base_url": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "max_tokens": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "MascotSettingsView": {
+        "type": "object",
+        "required": [
+          "base_url",
+          "model",
+          "name",
+          "max_tokens",
+          "enabled",
+          "has_key",
+          "configured",
+          "overridden",
+          "allowed_base_urls"
+        ],
+        "properties": {
+          "allowed_base_urls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "base_url": {
+            "type": "string"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "has_key": {
+            "type": "boolean"
+          },
+          "max_tokens": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "overridden": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MascotTestResult": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
             "type": "string"
           }
         }
@@ -3633,6 +4042,21 @@
         },
         "additionalProperties": false
       },
+      "ReadMessagesRequest": {
+        "type": "object",
+        "required": [
+          "message_ids"
+        ],
+        "properties": {
+          "message_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        }
+      },
       "RegisterByEmailRequest": {
         "type": "object",
         "required": [
@@ -3693,6 +4117,8 @@
       "SearchAllResponse": {
         "type": "object",
         "required": [
+          "post_total",
+          "user_total",
           "posts",
           "users",
           "query",
@@ -3702,6 +4128,10 @@
           "is_tag_search": {
             "type": "boolean"
           },
+          "post_total": {
+            "type": "integer",
+            "format": "int64"
+          },
           "posts": {
             "type": "array",
             "items": {
@@ -3710,6 +4140,10 @@
           },
           "query": {
             "type": "string"
+          },
+          "user_total": {
+            "type": "integer",
+            "format": "int64"
           },
           "users": {
             "type": "array",
@@ -3940,18 +4374,6 @@
               "null"
             ]
           },
-          "userClass": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "userSchool": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "username": {
             "type": "string"
           }
@@ -3961,14 +4383,34 @@
         "type": "object",
         "required": [
           "follower_count",
-          "following_count"
+          "following_count",
+          "post_count",
+          "views",
+          "likes",
+          "favorites"
         ],
         "properties": {
+          "favorites": {
+            "type": "integer",
+            "format": "int64"
+          },
           "follower_count": {
             "type": "integer",
             "format": "int64"
           },
           "following_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "likes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "post_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "views": {
             "type": "integer",
             "format": "int64"
           }
@@ -4052,7 +4494,7 @@
     },
     {
       "name": "anime",
-      "description": "Bangumi seasonal anime schedule"
+      "description": "Animecat and Bangumi weekly schedule"
     }
   ]
 }

@@ -4,7 +4,7 @@
 
 **辽宁省实验中学（LNSY）E=mc² 动漫社高性能社区平台**
 
-线上访问：[www.lnssy-cykj.online](https://www.lnssy-cykj.online) · [贡献指南](./CONTRIBUTING.md) · [旧版归档 (`history` 分支)](../../tree/history)
+线上访问 · [www.lnssy-cykj.online](https://www.lnssy-cykj.online) · [贡献指南](./CONTRIBUTING.md) · [旧版归档 (`history` 分支)](https://github.com/rubbishbro/react-amine-web/tree/history)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 [![Svelte 5](https://img.shields.io/badge/Svelte-5-ff3e00.svg)](https://svelte.dev/)
@@ -19,16 +19,20 @@
 
 本项目由 **辽宁省实验中学 E=mc² 动漫社** 同学共同开发与维护，服务于社团日常番剧讨论、同人创作、活动发布、即时私信与个人主页展示。
 
-**v2 架构全面重构**（由原 React + FastAPI 跨源部署升级为 **Svelte 5 + Rust Axum 单域全栈**），专为 **2C4G 轻量香港 VPS** 极致优化：
+V2 使用 SvelteKit 和 Rust Axum，前端静态页面、API 和公开媒体通过同一域名提供服务。旧版 React 与 FastAPI 项目保留在 [`history` 分支](https://github.com/rubbishbro/react-amine-web/tree/history)。
 
-- ⚡ **极速首屏与切页体验**：Svelte 5 静态编译产物 + Gzip/Brotli 预压缩，入口包 ~3.5 KB gzip，接入原生 View Transitions API 与吸顶毛玻璃导航。
-- 🦀 **毫秒级低内存 Rust 后端**：Axum + Tokio + SQLx + Moka 内存缓存，线上常驻内存 **~10 MB RSS**，热接口响应 **< 2 ms**。
-- 🔐 **生产级账号安全**：Argon2id（平滑升级旧 bcrypt 哈希）、HttpOnly Cookie 双令牌轮换 + 刷新重放检测、Redis 限流、CSRF 防护。
-- 🖼️ **自动媒体优化**：上传图片在服务端纯 Rust 自动转码压缩为 WebP；Markdown 正文与个人简介服务端预渲染（`pulldown-cmark` + `ammonia` 防 XSS）。
-- 📺 **高清季度新番表**：接入 Bangumi 番组计划高清封面 + 服务端 Moka 缓存，支持横图自适应防裁切与按日秒切。
-- 💬 **实时私信与站娘助手**：基于 Tokio 内存 Hub 与一次性 Ticket 的 WebSocket 实时私信（支持撤回）及悬浮 AI 站娘小安。
+### 功能与入口
 
-> 注：v1 旧版 React + FastAPI 代码及完整提交记录已归档保留在 [`history`](../../tree/history) 分支。
+| 页面 | 可用功能 |
+| --- | --- |
+| 社区首页 `/` | 「最新」展示最近发布的 3 篇帖子，「今日新番」按北京时间展示最多 6 部作品。两栏独立加载，右上角的「跳转至详情」分别打开帖子列表和季度新番。 |
+| 帖子 `/posts` | 按板块筛选，置顶优先，每页 12 篇。支持上一页、下一页和页码跳转。查看详情后可以返回原来的分类和页码。 |
+| 搜索 `/search` | 按关键词或 `#标签` 搜索帖子。帖子和用户分别分页，每页 12 篇帖子、6 位用户。 |
+| 季度新番 `/anime` | 按星期查看放送表。优先使用 [Animecat](https://daily.animecat.top/open-api)，失败时尝试 [Bangumi](https://github.com/bangumi/api)。后端代理并缓存海报，缺图时显示占位内容。 |
+| 个人主页与档案 `/user/{id}`、`/profile` | 主页统计全部已发布帖子。学校和班级不公开。更换邮箱需要当前密码和新旧邮箱的验证码，成功后所有设备需重新登录。 |
+| 发帖 `/editor` | 支持 Markdown 预览、图片和音视频附件，单个文件最大 10 MiB。服务器对 JPEG 和 PNG 尝试 WebP 转码，转码后体积增大时保留原图。 |
+| 私信 `/messages` | 支持 WebSocket 实时消息和撤回。先显示最近 50 条消息，可手动加载更早记录。仅当页面可见且消息出现在屏幕内时标为已读。 |
+| 管理后台 `/admin` | 管理员可选择预设或自定义公网 HTTPS 服务商，设置站娘名称、模型、API 密钥和回复上限，测试连接、停用或恢复服务器默认配置。 |
 
 ---
 
@@ -38,9 +42,10 @@
 | --- | --- |
 | **前端** | Svelte 5 + SvelteKit（TypeScript、`adapter-static`）、Tailwind CSS v4、`openapi-typescript` |
 | **后端** | Rust（Axum 0.8 + Tokio + SQLx + Moka + `utoipa` OpenAPI + `pulldown-cmark` + `ammonia` + `image`） |
+| **账号与会话** | Argon2id 密码哈希、旧 bcrypt 哈希升级、HttpOnly Cookie、刷新令牌轮换与重放检测、CSRF 防护 |
 | **数据与缓存** | PostgreSQL 14 + Redis 7 + 进程内 Moka TTL 缓存 |
 | **边缘与部署** | Cloudflare（HTTP/3 + Brotli）→ Nginx（HTTP/2 + `gzip_static`）→ systemd 单静态 musl 二进制 |
-| **CI / CD** | GitHub Actions（前后端自动检测、OpenAPI 同步校验、首屏包体积门禁、静态 musl 原子热部署与失败自动回滚） |
+| **CI / CD** | GitHub Actions（前后端自动检测、OpenAPI 同步校验、首屏包体积门禁、musl 构建、版本切换与健康检查） |
 
 ---
 
@@ -50,7 +55,7 @@
 react-amine-web/
 ├── backend/              # Rust 后端服务（Axum + SQLx + utoipa）
 │   ├── src/
-│   │   ├── routes/       # 15 个业务路由模块（认证/帖子/评论/私信/新番/管理等）
+│   │   ├── routes/       # 认证、帖子、评论、私信、新番、站娘和管理等路由
 │   │   └── bin/          # export-openapi 类型导出工具
 │   ├── migrations/       # PostgreSQL 迁移脚本
 │   └── Cargo.toml
@@ -69,32 +74,35 @@ react-amine-web/
 
 ## 🚀 本地快速开始
 
-### 前置依赖
-- **Rust**（stable）+ PostgreSQL 14+ & Redis 7+
-- **Node.js ≥ 22** + **pnpm 12**
+准备 Node.js 22+、pnpm 12、Rust stable 和 PostgreSQL 14+。开发环境可使用内存会话，生产环境需要 Redis。详细的 [本地开发和测试步骤](./CONTRIBUTING.md) 包含 Windows PowerShell 命令。
 
-### 1. 启动后端
+1. 创建独立的本地 PostgreSQL 数据库。首次运行时，将 [`backend/.env.example`](./backend/.env.example) 复制为 `backend/.env`，填写 `DATABASE_URL` 并替换示例密钥。未启动 Redis 时，把对应行改为 `REDIS_URL=`。
+2. 在仓库根目录打开两个终端，分别启动后端和前端。后端启动时会自动运行数据库迁移。
+
+**终端一 · 后端**
+
 ```bash
 cd backend
-cp .env.example .env      # 配置 DATABASE_URL / REDIS_URL / JWT_SECRET
 cargo run --bin amine-server
-# 健康检查：http://127.0.0.1:8080/api/v1/health
 ```
 
-### 2. 启动前端
+**终端二 · 前端**
+
 ```bash
 cd frontend
-pnpm install
-pnpm dev
-# 本地开发：http://127.0.0.1:5173（自动代理 /api 与 /static 到 127.0.0.1:8080）
+pnpm install --frozen-lockfile
+pnpm dev --host 127.0.0.1
 ```
 
-### 3. 同步前后端 API 类型
-修改后端接口字段后执行：
-```bash
-cd backend && cargo run --bin export-openapi -- ../frontend/src/lib/api/openapi.json
-cd ../frontend && pnpm gen:api
-```
+访问 [本地首页](http://127.0.0.1:5173/)。如无法加载帖子，打开 [后端健康检查](http://127.0.0.1:8080/api/v1/health) 并确认 `db_connected` 为 `true`。
+
+未配置 SMTP 时，本地开发可开启 `EMAIL_CODE_DEBUG=true`，直接在页面查看验证码。生产环境禁用调试码，注册、找回密码和邮箱换绑需要可用的 SMTP 服务。
+
+## 发布与维护
+
+[生产部署工作流](./.github/workflows/deploy-prod.yml) 监听 `main` 上的前端、后端、部署目录和工作流自身的变更，也支持手动触发。仅推送功能分支或只修改 Markdown 文档不会自动部署。
+
+[开发指南](./CONTRIBUTING.md) 说明了站娘密钥管理、邮件配置、数据库迁移、接口类型生成及提交前检查。
 
 ---
 

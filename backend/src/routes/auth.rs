@@ -18,7 +18,7 @@ use time::Duration as CookieDuration;
 use utoipa::ToSchema;
 
 use crate::{
-    auth_extract::UserRow,
+    auth_extract::{AuthUser, UserRow},
     config::AppConfig,
     error::AppError,
     routes::users::UserMe,
@@ -207,10 +207,11 @@ async fn send_smtp_email(
         ));
     };
 
-    let action = if purpose == "register" {
-        "注册"
-    } else {
-        "重置密码"
+    let action = match purpose {
+        "register" => "注册",
+        "change_old" => "换绑邮箱（验证原邮箱）",
+        "change_new" => "换绑邮箱（验证新邮箱）",
+        _ => "重置密码",
     };
     let body = format!(
         "您好，您正在进行{action}操作。\n验证码：{code}\n有效期：{} 分钟。\n若非本人操作，请忽略此邮件。",
@@ -388,12 +389,19 @@ pub async fn refresh_session(State(state): State<AppState>, jar: CookieJar) -> R
         .map(|c| c.value().to_string())
         .unwrap_or_default();
 
-    let session = match state.sessions.rotate(&refresh_token).await {
-        Ok(s) => s,
-        Err(err) => {
+    // Complete fallible reads before consuming the browser's single-use token.
+    let sid = SessionStore::refresh_sid(&refresh_token);
+    let user_id = match state.sessions.session_owner(sid).await {
+        Ok(Some(id)) => id,
+        Ok(None) => {
             let cleared = clear_session_cookies(jar, &state.config);
-            return (cleared, map_session_err(err)).into_response();
+            return (
+                cleared,
+                AppError::Unauthorized("Refresh session is invalid".into()),
+            )
+                .into_response();
         }
+        Err(err) => return map_session_err(err).into_response(),
     };
 
     let Some(pool) = state.db.as_ref() else {
@@ -410,21 +418,32 @@ pub async fn refresh_session(State(state): State<AppState>, jar: CookieJar) -> R
         WHERE id = $1
         "#,
     )
-    .bind(session.user_id)
+    .bind(user_id)
     .fetch_optional(pool)
     .await
     {
-        Ok(Some(u)) if u.is_active && !u.is_banned => u,
-        Ok(_) => {
-            let _ = state.sessions.revoke(&session.sid).await;
-            let cleared = clear_session_cookies(jar, &state.config);
+        Ok(user) => user,
+        Err(err) => return AppError::Database(err).into_response(),
+    };
+    let session = match state.sessions.rotate(&refresh_token).await {
+        Ok(s) => s,
+        Err(err @ SessionError::Unavailable(_)) => return map_session_err(err).into_response(),
+        Err(err) => {
             return (
-                cleared,
-                AppError::Unauthorized("Refresh session is invalid".into()),
+                clear_session_cookies(jar, &state.config),
+                map_session_err(err),
             )
                 .into_response();
         }
-        Err(err) => return AppError::Database(err).into_response(),
+    };
+    let Some(user) = user.filter(|u| u.id == session.user_id && u.is_active && !u.is_banned) else {
+        let _ = state.sessions.revoke(&session.sid).await;
+        let cleared = clear_session_cookies(jar, &state.config);
+        return (
+            cleared,
+            AppError::Unauthorized("Refresh session is invalid".into()),
+        )
+            .into_response();
     };
 
     match attach_session_cookies(jar, &state.config, &session) {
@@ -466,6 +485,201 @@ pub async fn logout_session(
         jar,
         Json(MessageResponse {
             message: "Logged out".into(),
+        }),
+    ))
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EmailChangeRequest {
+    pub new_email: String,
+    #[schema(write_only)]
+    pub current_password: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct EmailChangeCodes {
+    pub cooldown_seconds: u64,
+    pub expires_in_seconds: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub debug_codes: Option<[String; 2]>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EmailChangeConfirmation {
+    pub new_email: String,
+    pub old_code: String,
+    pub new_code: String,
+}
+
+// A single challenge binds both mailboxes and the current credentials. Resending
+// to any address replaces the previous pair and shares the same attempt limit.
+fn change_proof(user: &UserRow, new_email: &str, old: &str, new: &str) -> String {
+    format!(
+        "{}\0{}\0{}\0{}\0{}",
+        user.email, user.hashed_password, new_email, old, new
+    )
+}
+
+fn change_target(user: &UserRow, email: &str) -> Result<String, AppError> {
+    let email = validate_email(email)?;
+    if email.parse::<lettre::Address>().is_err() || email.contains(char::is_whitespace) {
+        return Err(AppError::BadRequest("新邮箱格式不正确".into()));
+    }
+    if email == normalize_email(&user.email) {
+        return Err(AppError::BadRequest("新邮箱与当前邮箱相同".into()));
+    }
+    Ok(email)
+}
+
+#[utoipa::path(post, path = "/api/v1/users/me/email/codes", tag = "users",
+    request_body = EmailChangeRequest,
+    responses((status = 200, description = "Codes sent to current and proposed addresses", body = EmailChangeCodes)))]
+pub async fn request_email_change(
+    State(state): State<AppState>,
+    AuthUser(user): AuthUser,
+    Json(payload): Json<EmailChangeRequest>,
+) -> Result<Json<EmailChangeCodes>, AppError> {
+    let target = change_target(&user, &payload.new_email)?;
+    let key = format!("change_email:{}", user.id);
+    let cooldown = state
+        .sessions
+        .email_code_cooldown(&key)
+        .await
+        .map_err(map_session_err)?;
+    if cooldown > 0 {
+        return Err(AppError::TooManyRequests {
+            detail: format!("请在 {cooldown} 秒后重新发送"),
+            retry_after: cooldown,
+        });
+    }
+    let hash = user.hashed_password.clone();
+    let valid = tokio::task::spawn_blocking(move || {
+        payload.current_password.chars().count() <= 128
+            && verify_password(&payload.current_password, &hash)
+    })
+    .await
+    .map_err(|_| AppError::Internal("Password verification failed".into()))?;
+    if !valid {
+        return Err(AppError::Forbidden("当前密码不正确".into()));
+    }
+    let pool = state
+        .db
+        .as_ref()
+        .ok_or_else(|| AppError::Internal("Database unavailable".into()))?;
+    let taken: bool =
+        sqlx::query_scalar(r#"SELECT EXISTS(SELECT 1 FROM public."user" WHERE LOWER(email)=$1)"#)
+            .bind(&target)
+            .fetch_one(pool)
+            .await?;
+    if taken {
+        return Err(AppError::Conflict("该邮箱已被使用".into()));
+    }
+    let generate = || format!("{:06}", rand::rng().random_range(0..1_000_000u32));
+    let old = generate();
+    let mut new = generate();
+    while new == old {
+        new = generate();
+    }
+    send_smtp_email(&state.config, &user.email, &old, "change_old").await?;
+    send_smtp_email(&state.config, &target, &new, "change_new").await?;
+    let expires = state.config.email_code_expire_minutes * 60;
+    let cooldown = state.config.email_code_send_cooldown_seconds;
+    state
+        .sessions
+        .save_email_code(
+            &key,
+            &change_proof(&user, &target, &old, &new),
+            expires,
+            cooldown,
+        )
+        .await
+        .map_err(map_session_err)?;
+    Ok(Json(EmailChangeCodes {
+        cooldown_seconds: cooldown,
+        expires_in_seconds: expires,
+        debug_codes: (state.config.email_code_debug && !state.config.is_production())
+            .then_some([old, new]),
+    }))
+}
+
+#[utoipa::path(put, path = "/api/v1/users/me/email", tag = "users",
+    request_body = EmailChangeConfirmation,
+    responses((status = 200, description = "Email updated and sessions revoked", body = MessageResponse)))]
+pub async fn confirm_email_change(
+    State(state): State<AppState>,
+    AuthUser(user): AuthUser,
+    jar: CookieJar,
+    Json(payload): Json<EmailChangeConfirmation>,
+) -> Result<(CookieJar, Json<MessageResponse>), AppError> {
+    let target = change_target(&user, &payload.new_email)?;
+    let key = format!("change_email:{}", user.id);
+    let proof = change_proof(
+        &user,
+        &target,
+        payload.old_code.trim(),
+        payload.new_code.trim(),
+    );
+    match state
+        .sessions
+        .verify_email_code(&key, &proof, 5)
+        .await
+        .map_err(map_session_err)?
+    {
+        CodeVerifyStatus::Ok => {}
+        CodeVerifyStatus::Invalid => {
+            return Err(AppError::BadRequest("验证码或新邮箱不正确".into()));
+        }
+        _ => return Err(AppError::BadRequest("验证码已失效，请重新发送".into())),
+    }
+    let pool = state
+        .db
+        .as_ref()
+        .ok_or_else(|| AppError::Internal("Database unavailable".into()))?;
+    let mut tx = pool.begin().await?;
+    let conflict = || AppError::Conflict("邮箱已被占用或账号信息已更改，请重新验证".into());
+    let updated = sqlx::query(
+        r#"
+        UPDATE public."user" SET email = $1, updated_at = NOW()
+        WHERE id = $2 AND email = $3 AND hashed_password = $4
+          AND NOT EXISTS (SELECT 1 FROM public."user" WHERE LOWER(email) = $1)
+    "#,
+    )
+    .bind(&target)
+    .bind(user.id)
+    .bind(&user.email)
+    .bind(&user.hashed_password)
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| {
+        if e.as_database_error()
+            .is_some_and(|db| db.is_unique_violation())
+        {
+            conflict()
+        } else {
+            AppError::Database(e)
+        }
+    })?;
+    if updated.rows_affected() != 1 {
+        return Err(conflict());
+    }
+    state
+        .sessions
+        .revoke_all(user.id)
+        .await
+        .map_err(map_session_err)?;
+    state
+        .sessions
+        .consume_email_code(&key)
+        .await
+        .map_err(map_session_err)?;
+    tx.commit().await?;
+    state.dm_hub.disconnect_user(user.id).await;
+    Ok((
+        clear_session_cookies(jar, &state.config),
+        Json(MessageResponse {
+            message: "邮箱换绑成功，请使用新邮箱重新登录".into(),
         }),
     ))
 }

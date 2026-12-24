@@ -47,7 +47,7 @@ fn default_admin_limit() -> i64 {
     50
 }
 
-fn ensure_superuser(user: &UserRow) -> Result<(), AppError> {
+pub(super) fn ensure_superuser(user: &UserRow) -> Result<(), AppError> {
     if !user.is_superuser {
         return Err(AppError::Forbidden("需要管理员权限".into()));
     }

@@ -15,9 +15,14 @@
 
 	const navItems = [
 		{ href: '/', label: '社区首页' },
+		{ href: '/posts', label: '帖子' },
 		{ href: '/anime', label: '季度新番' },
 		{ href: '/about', label: '社团介绍' }
 	];
+
+	function isActive(href: string) {
+		return page.url.pathname === href || (href === '/posts' && page.url.pathname.startsWith('/post/'));
+	}
 
 	// Smooth cross-route transitions using native View Transitions API where available
 	onNavigate((navigation) => {
@@ -40,8 +45,13 @@
 	onMount(() => {
 		void auth.init();
 		const onExpired = () => auth.setUser(null);
+		const onOnline = () => { if (auth.unavailable) void auth.init(); };
 		window.addEventListener('aw:session-expired', onExpired);
-		return () => window.removeEventListener('aw:session-expired', onExpired);
+		window.addEventListener('online', onOnline);
+		return () => {
+			window.removeEventListener('aw:session-expired', onExpired);
+			window.removeEventListener('online', onOnline);
+		};
 	});
 
 	async function handleSearch(event: SubmitEvent) {
@@ -63,11 +73,11 @@
 <div class="min-h-screen px-2.5 py-3 sm:px-6 sm:py-7">
 	<div class="amine-main-card mx-auto flex min-h-[calc(100vh-3.5rem)] max-w-6xl flex-col">
 		<header
-			class="vt-header sticky top-0 z-30 rounded-t-[28px] border-b border-slate-200/75 bg-white/85 px-4 py-3 backdrop-blur-md sm:px-8"
+			class="vt-header sticky top-0 z-30 rounded-t-[28px] border-b border-slate-200/75 bg-white/85 px-4 py-3 backdrop-blur-md max-[350px]:px-2.5 sm:px-5 lg:px-8"
 		>
 			<div class="flex flex-wrap items-center justify-between gap-2.5 lg:flex-nowrap lg:gap-4">
 				<!-- Brand -->
-				<a href="/" class="group flex shrink-0 items-center gap-2.5">
+				<a href="/" class="group flex shrink-0 items-center gap-2.5 max-[350px]:gap-1.5">
 					<img
 						src="/logo.webp"
 						alt="E=mc² 动漫社 Logo"
@@ -77,8 +87,8 @@
 						class="h-10 w-10 rounded-xl object-cover shadow-xs ring-2 ring-[#FF6B93]/30 transition duration-200 group-hover:scale-105 group-hover:ring-[#FF6B93]/60"
 					/>
 					<div class="leading-tight">
-						<div class="text-[17px] font-extrabold tracking-wide text-[#F04E7C]">E=mc² 动漫社</div>
-						<div class="text-[11px] font-medium text-slate-400">LNSY · 辽宁省实验中学</div>
+						<div class="text-[17px] font-extrabold tracking-wide text-[#F04E7C] max-[380px]:text-sm">E=mc² 动漫社</div>
+						<div class="text-[11px] font-medium text-slate-400 max-[380px]:hidden">LNSY · 辽宁省实验中学</div>
 					</div>
 				</a>
 
@@ -116,12 +126,12 @@
 				<!-- Navigation & User Controls -->
 				<div class="order-2 flex shrink-0 items-center gap-1.5 lg:order-3">
 					<!-- Primary Site Navigation -->
-					<nav class="hidden shrink-0 items-center gap-1 text-sm sm:flex" aria-label="主导航">
+					<nav class="hidden shrink-0 items-center gap-1 text-sm md:flex" aria-label="主导航">
 						{#each navItems as item (item.href)}
 							<a
 								href={item.href}
-								aria-current={page.url.pathname === item.href ? 'page' : undefined}
-								class="relative shrink-0 whitespace-nowrap rounded-xl px-3 py-1.5 text-[13px] font-semibold transition-all duration-150 {page.url.pathname === item.href
+								aria-current={isActive(item.href) ? 'page' : undefined}
+								class="relative shrink-0 whitespace-nowrap rounded-xl px-2 py-1.5 text-[13px] font-semibold transition-all duration-150 xl:px-3 {isActive(item.href)
 									? 'bg-[#FFF0F5] text-[#F04E7C] shadow-2xs ring-1 ring-[#FF6B93]/20'
 									: 'text-slate-600 hover:bg-slate-100/80 hover:text-[#F04E7C]'}"
 							>
@@ -130,11 +140,11 @@
 						{/each}
 					</nav>
 
-					<span class="mx-1 hidden h-4 w-px shrink-0 bg-slate-200 sm:inline-block" aria-hidden="true"></span>
+					<span class="mx-1 hidden h-4 w-px shrink-0 bg-slate-200 md:inline-block" aria-hidden="true"></span>
 
 					{#if auth.user}
 						<!-- Account Utility Icon Links (compact tooltips keep single-row alignment crisp) -->
-						<div class="hidden shrink-0 items-center gap-1 sm:flex">
+						<div class="hidden shrink-0 items-center gap-1 md:flex">
 							<a
 								href="/messages"
 								title="私信会话"
@@ -180,9 +190,9 @@
 
 						<a
 							href="/editor"
-							class="amine-btn-primary inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold"
+							class="amine-btn-primary inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold max-[380px]:px-2"
 						>
-							<span class="text-sm leading-none">+</span>
+							<span class="text-sm leading-none max-[380px]:hidden">+</span>
 							<span>发帖</span>
 						</a>
 
@@ -220,7 +230,7 @@
 						aria-label="展开导航菜单"
 						aria-expanded={mobileMenuOpen}
 						onclick={() => (mobileMenuOpen = !mobileMenuOpen)}
-						class="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-[#F04E7C] transition hover:bg-[#FFF0F5] sm:hidden"
+						class="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-[#F04E7C] transition hover:bg-[#FFF0F5] md:hidden"
 					>
 						{mobileMenuOpen ? '✕' : '☰'}
 					</button>
@@ -228,11 +238,12 @@
 			</div>
 
 			{#if mobileMenuOpen}
-				<nav class="amine-page-enter mt-3 flex flex-wrap gap-1.5 border-t border-slate-100 pt-3 text-xs font-semibold sm:hidden">
+				<nav aria-label="移动导航" class="amine-page-enter mt-3 flex flex-wrap gap-1.5 border-t border-slate-100 pt-3 text-xs font-semibold md:hidden">
 					{#each navItems as item (item.href)}
 						<a
 							href={item.href}
-							class="rounded-xl px-3 py-1.5 transition {page.url.pathname === item.href
+							aria-current={isActive(item.href) ? 'page' : undefined}
+							class="rounded-xl px-3 py-1.5 transition {isActive(item.href)
 								? 'bg-[#FFF0F5] text-[#F04E7C] ring-1 ring-[#FF6B93]/25'
 								: 'bg-slate-50 text-slate-600'}"
 						>
@@ -252,6 +263,13 @@
 		</header>
 
 		<main class="flex flex-1 flex-col px-4 py-6 sm:px-8 sm:py-7">
+			{#if auth.unavailable}
+				<div role="status" class="mb-4 flex items-center justify-between gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+					暂时无法确认登录状态，请检查网络连接。
+					<button type="button" class="shrink-0 cursor-pointer font-bold underline" disabled={auth.loading}
+						onclick={() => auth.init()}>{auth.loading ? '重试中…' : '重新验证'}</button>
+				</div>
+			{/if}
 			{#key routeKey}
 				<div class="amine-page-enter flex flex-1 flex-col">
 					{@render children()}

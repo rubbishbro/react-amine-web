@@ -27,6 +27,8 @@ export type UploadResponse = components['schemas']['UploadResponse'];
 export type MascotInfoResponse = components['schemas']['MascotInfoResponse'];
 export type MascotChatResponse = components['schemas']['MascotChatResponse'];
 export type MascotTurn = components['schemas']['MascotTurn'];
+export type MascotSettings = components['schemas']['MascotSettingsView'];
+export type MascotSettingsInput = components['schemas']['MascotSettingsRequest'];
 
 const CSRF_COOKIE = 'aw_csrf_token';
 const REFRESH_LOCK_KEY = 'aw-refresh-lock';
@@ -96,26 +98,34 @@ export class ApiError extends Error {
 	}
 }
 
-async function doRefresh(customFetch: typeof fetch): Promise<void> {
+async function doRefresh(customFetch: typeof fetch, originalCsrf: string): Promise<void> {
 	if (refreshPromise) return refreshPromise;
 
+	const rotate = async () => {
+		const csrf = readCookie(CSRF_COOKIE);
+		// Another request or tab already rotated the cookies while we were waiting.
+		if (csrf !== originalCsrf) return;
+		const headers = new Headers();
+		if (csrf) headers.set('X-CSRF-Token', csrf);
+		const res = await customFetch('/api/v1/auth/refresh', {
+			method: 'POST',
+			headers,
+			credentials: 'include'
+		});
+		if (res.status === 401) throw new ApiError('登录状态已过期，请重新登录', 401);
+		if (!res.ok) throw new ApiError('暂时无法刷新登录状态，请稍后重试', res.status);
+	};
+
 	const run = async () => {
+		if (typeof navigator !== 'undefined' && navigator.locks) {
+			return navigator.locks.request(REFRESH_LOCK_KEY, rotate);
+		}
 		if (!takeRefreshLock()) {
 			await waitRefreshLockGone();
-			if (!takeRefreshLock()) return;
+			if (!takeRefreshLock()) throw new ApiError('登录状态正在刷新，请稍后重试', 503);
 		}
 		try {
-			const headers = new Headers();
-			const csrf = readCookie(CSRF_COOKIE);
-			if (csrf) headers.set('X-CSRF-Token', csrf);
-			const res = await customFetch('/api/v1/auth/refresh', {
-				method: 'POST',
-				headers,
-				credentials: 'include'
-			});
-			if (!res.ok) {
-				throw new ApiError('登录状态已过期，请重新登录', res.status);
-			}
+			await rotate();
 		} finally {
 			releaseRefreshLock();
 		}
@@ -154,20 +164,21 @@ export async function apiJson<T>(
 		});
 	};
 
+	const originalCsrf = readCookie(CSRF_COOKIE);
 	let res = await execute();
 	const isAuthRoute = /\/api\/v1\/auth\/(?:login|refresh|register-email|password-reset)$/.test(
 		path
 	);
 	if (res.status === 401 && retryAuth && !isAuthRoute) {
 		try {
-			await doRefresh(customFetch);
-			res = await execute();
+			await doRefresh(customFetch, originalCsrf);
 		} catch (err) {
-			if (typeof window !== 'undefined') {
+			if (typeof window !== 'undefined' && err instanceof ApiError && err.status === 401) {
 				window.dispatchEvent(new CustomEvent('aw:session-expired'));
 			}
 			throw err;
 		}
+		res = await execute();
 	}
 
 	if (!res.ok) {
@@ -190,7 +201,7 @@ export async function apiJson<T>(
 // --- Posts & Markdown ---
 
 export function fetchPosts(
-	params: { skip?: number; limit?: number; category?: string; author_id?: number } = {},
+	params: { skip?: number; limit?: number; category?: string; author_id?: number; latest?: boolean } = {},
 	customFetch: typeof fetch = fetch
 ): Promise<PostPage> {
 	const qs = new URLSearchParams();
@@ -198,6 +209,7 @@ export function fetchPosts(
 	if (params.limit) qs.set('limit', String(params.limit));
 	if (params.category) qs.set('category', params.category);
 	if (params.author_id) qs.set('author_id', String(params.author_id));
+	if (params.latest) qs.set('latest', 'true');
 	const suffix = qs.toString() ? `?${qs.toString()}` : '';
 	return apiJson<PostPage>(`/api/v1/posts${suffix}`, {}, customFetch);
 }
@@ -291,8 +303,13 @@ export function fetchMyPostInteraction(
 
 // --- Search & Anime ---
 
-export function searchAll(q: string, customFetch: typeof fetch = fetch): Promise<SearchAllResponse> {
+export function searchAll(
+	q: string,
+	customFetch: typeof fetch = fetch,
+	paging?: { post_skip: number; post_limit: number; user_skip: number; user_limit: number }
+): Promise<SearchAllResponse> {
 	const qs = new URLSearchParams({ q });
+	for (const [key, value] of Object.entries(paging ?? {})) qs.set(key, String(value));
 	return apiJson<SearchAllResponse>(`/api/v1/search/all?${qs.toString()}`, {}, customFetch);
 }
 
@@ -301,6 +318,20 @@ export function fetchAnimeCalendar(customFetch: typeof fetch = fetch): Promise<A
 }
 
 // --- Auth, Users & Relations ---
+
+export function requestEmailChange(new_email: string, current_password: string) {
+	return apiJson<components['schemas']['EmailChangeCodes']>('/api/v1/users/me/email/codes', {
+		method: 'POST',
+		body: JSON.stringify({ new_email, current_password })
+	});
+}
+
+export function confirmEmailChange(new_email: string, old_code: string, new_code: string) {
+	return apiJson<components['schemas']['MessageResponse']>('/api/v1/users/me/email', {
+		method: 'PUT',
+		body: JSON.stringify({ new_email, old_code, new_code })
+	});
+}
 
 export function loginWithPassword(identifier: string, password: string): Promise<UserMe> {
 	return apiJson<UserMe>(
@@ -451,8 +482,19 @@ export function fetchDmThreads(): Promise<DmThreadSummary[]> {
 	return apiJson<DmThreadSummary[]>('/api/v1/dm/threads');
 }
 
-export function fetchDmThread(otherId: number): Promise<DmMessageOut[]> {
-	return apiJson<DmMessageOut[]>(`/api/v1/dm/thread/${otherId}`);
+export const DM_PAGE_SIZE = 50;
+
+export function fetchDmThread(otherId: number, beforeId?: number): Promise<DmMessageOut[]> {
+	const query = new URLSearchParams({ limit: String(DM_PAGE_SIZE) });
+	if (beforeId) query.set('before_id', String(beforeId));
+	return apiJson<DmMessageOut[]>(`/api/v1/dm/thread/${otherId}?${query}`);
+}
+
+export function markDmRead(otherId: number, message_ids: number[]) {
+	return apiJson<components['schemas']['MarkedReadResponse']>(`/api/v1/dm/thread/${otherId}/read`, {
+		method: 'POST',
+		body: JSON.stringify({ message_ids })
+	});
 }
 
 export function sendDmMessage(receiverId: number, content: string): Promise<DmMessageOut> {
@@ -473,6 +515,9 @@ export function issueDmWsTicket(): Promise<WsTicketResponse> {
 // --- Upload, Mascot & Admin ---
 
 export function uploadPublicMedia(file: File): Promise<UploadResponse> {
+	if (file.size === 0 || file.size > 10 * 1024 * 1024) {
+		throw new ApiError('请选择非空且不超过 10 MB 的文件', 400);
+	}
 	const form = new FormData();
 	form.append('file', file);
 	return apiJson<UploadResponse>('/api/v1/upload', {
@@ -493,6 +538,27 @@ export function chatWithMascot(
 	return apiJson<MascotChatResponse>('/api/v1/ai/mascot/chat', {
 		method: 'POST',
 		body: JSON.stringify({ message, history, character })
+	});
+}
+
+const mascotSettingsUrl = '/api/v1/admin/mascot';
+
+export function getMascotSettings() {
+	return apiJson<MascotSettings>(mascotSettingsUrl, { cache: 'no-store' });
+}
+
+export function saveMascotSettings(input: MascotSettingsInput) {
+	return apiJson<MascotSettings>(mascotSettingsUrl, { method: 'PUT', body: JSON.stringify(input) });
+}
+
+export function resetMascotSettings() {
+	return apiJson<MascotSettings>(mascotSettingsUrl, { method: 'DELETE' });
+}
+
+export function testMascotSettings(input: MascotSettingsInput) {
+	return apiJson<components['schemas']['MascotTestResult']>(mascotSettingsUrl + '/test', {
+		method: 'POST',
+		body: JSON.stringify(input)
 	});
 }
 

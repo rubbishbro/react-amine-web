@@ -2,6 +2,7 @@ use axum::{Json, extract::State};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use super::mascot_settings::{Settings, load};
 use crate::{error::AppError, state::AppState};
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -385,17 +386,19 @@ fn local_persona_reply(
     tag = "ai",
     responses((status = 200, description = "Mascot metadata", body = MascotInfoResponse))
 )]
-pub async fn mascot_info(State(state): State<AppState>) -> Json<MascotInfoResponse> {
-    let llm_enabled = !state.config.llm_api_key.trim().is_empty();
-    let name = "博丽灵梦".to_string();
-    Json(MascotInfoResponse {
+pub async fn mascot_info(
+    State(state): State<AppState>,
+) -> Result<Json<MascotInfoResponse>, AppError> {
+    let (settings, _) = load(&state).await?;
+    let llm_enabled = settings.configured(&state.config);
+    Ok(Json(MascotInfoResponse {
         greeting: "你好呀～欢迎来到 E=mc² 动漫社！可以切换灵梦、魔理沙或芙兰朵露陪你聊天哦～"
             .to_string(),
-        name,
-        configured: true,
+        name: settings.name,
+        configured: settings.enabled,
         llm_enabled,
         capabilities: vec!["东方看板娘联动", "表情与口型同步", "站内功能引导"],
-    })
+    }))
 }
 
 #[utoipa::path(
@@ -405,7 +408,8 @@ pub async fn mascot_info(State(state): State<AppState>) -> Json<MascotInfoRespon
     request_body = MascotChatRequest,
     responses(
         (status = 200, description = "Mascot reply with Live2D mood & motion", body = MascotChatResponse),
-        (status = 400, description = "Invalid message")
+        (status = 400, description = "Invalid message"),
+        (status = 503, description = "Mascot disabled or provider unavailable")
     )
 )]
 pub async fn mascot_chat(
@@ -419,13 +423,22 @@ pub async fn mascot_chat(
         ));
     }
 
+    let (settings, _) = load(&state).await?;
+    if !settings.enabled {
+        return Err(AppError::ServiceUnavailable("站娘暂时休息中".into()));
+    }
     let spec = resolve_character(payload.character.as_deref());
+    let name = if payload.character.is_some() {
+        spec.display_name.to_string()
+    } else {
+        settings.name.clone()
+    };
 
-    // Fast local Touhou persona fallback when LLM_API_KEY is not configured
-    if state.config.llm_api_key.trim().is_empty() {
+    // Keep the built-in local replies when no provider key has been configured.
+    if !settings.has_key(&state.config) {
         let (reply, mood, motion) = local_persona_reply(&spec, message);
         return Ok(Json(MascotChatResponse {
-            name: spec.display_name.to_string(),
+            name,
             character: spec.id.to_string(),
             reply,
             mood: mood.to_string(),
@@ -434,8 +447,8 @@ pub async fn mascot_chat(
     }
 
     let system_prompt = format!(
-        "{}\n\n【Live2D 动作控制协议】请在每次回复的最开头严格输出情绪与动作标签：[mood:ENUM][motion:GROUP]，随后直接输出自然简短的中文回复（1-3句），不要解释标签。\n可选 mood：normal, happy, angry, shy, sad, surprised, smug, sleep。\n可选 motion：Idle, Tap, Tap_Head, Tap_Body, Special, Battle_Skill。",
-        spec.persona_prompt
+        "{}\n本站的站娘昵称为「{}」。\n\n【Live2D 动作控制协议】请在每次回复的最开头严格输出情绪与动作标签：[mood:ENUM][motion:GROUP]，随后直接输出自然简短的中文回复（1-3句），不要解释标签。\n可选 mood：normal, happy, angry, shy, sad, surprised, smug, sleep。\n可选 motion：Idle, Tap, Tap_Head, Tap_Body, Special, Battle_Skill。",
+        spec.persona_prompt, settings.name
     );
 
     let mut messages = vec![serde_json::json!({
@@ -458,38 +471,7 @@ pub async fn mascot_chat(
         "content": message
     }));
 
-    let endpoint = format!(
-        "{}/chat/completions",
-        state.config.llm_base_url.trim_end_matches('/')
-    );
-    let body = serde_json::json!({
-        "model": state.config.llm_model,
-        "messages": messages,
-        "max_tokens": state.config.llm_mascot_max_tokens,
-        "temperature": 0.75
-    });
-
-    let res: OpenAiChatResponse = state
-        .http_client
-        .post(&endpoint)
-        .bearer_auth(&state.config.llm_api_key)
-        .json(&body)
-        .send()
-        .await
-        .map_err(|e| AppError::Upstream(e.to_string()))?
-        .error_for_status()
-        .map_err(|e| AppError::Upstream(e.to_string()))?
-        .json()
-        .await
-        .map_err(|e| AppError::Upstream(e.to_string()))?;
-
-    let raw_reply = res
-        .choices
-        .into_iter()
-        .next()
-        .and_then(|c| c.message.content)
-        .unwrap_or_else(|| "刚才稍微走神啦，可以再说一遍吗～".to_string());
-
+    let raw_reply = complete(&state, &settings, messages).await?;
     let (clean_reply, parsed_mood, parsed_motion) = parse_emotion_tags(&raw_reply);
     let reply = if clean_reply.is_empty() {
         raw_reply.trim().to_string()
@@ -508,12 +490,58 @@ pub async fn mascot_chat(
     });
 
     Ok(Json(MascotChatResponse {
-        name: spec.display_name.to_string(),
+        name,
         character: spec.id.to_string(),
         reply,
         mood: mood.to_string(),
         motion: motion.to_string(),
     }))
+}
+
+pub(super) async fn complete(
+    state: &AppState,
+    settings: &Settings,
+    messages: Vec<serde_json::Value>,
+) -> Result<String, AppError> {
+    let endpoint = format!("{}/chat/completions", settings.base_url);
+    let body = serde_json::json!({
+        "model": settings.model,
+        "messages": messages,
+        "max_tokens": settings.max_tokens,
+        "temperature": 0.75
+    });
+
+    let response = settings
+        .client(state)
+        .await?
+        .post(&endpoint)
+        .bearer_auth(
+            settings
+                .key(&state.config)
+                .map_err(|_| AppError::ServiceUnavailable("站娘暂时休息中，请联系管理员".into()))?,
+        )
+        .json(&body)
+        .send()
+        .await
+        .map_err(|_| AppError::ServiceUnavailable("无法连接站娘服务，请稍后再试".into()))?;
+    if !response.status().is_success() {
+        // Never forward provider response bodies or credentials.
+        return Err(AppError::ServiceUnavailable(format!(
+            "站娘服务请求失败（HTTP {}）",
+            response.status().as_u16()
+        )));
+    }
+    let res: OpenAiChatResponse = response
+        .json()
+        .await
+        .map_err(|_| AppError::ServiceUnavailable("站娘服务返回格式不兼容".into()))?;
+
+    res.choices
+        .into_iter()
+        .next()
+        .and_then(|c| c.message.content)
+        .filter(|s| !s.trim().is_empty())
+        .ok_or_else(|| AppError::ServiceUnavailable("站娘服务没有返回有效回复".into()))
 }
 
 #[cfg(test)]

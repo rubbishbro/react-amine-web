@@ -1,5 +1,8 @@
 <script lang="ts">
 	import { slide } from 'svelte/transition';
+	import { page } from '$app/state';
+	import Pagination from '$lib/components/Pagination.svelte';
+	import { postLink } from '$lib/pagination';
 	import { goto } from '$app/navigation';
 	import type { PageData } from './$types';
 	import {
@@ -32,19 +35,7 @@
 
 	let isSelf = $derived(Boolean(auth.user && data.user && auth.user.id === data.user.id));
 
-	let postTotals = $derived.by(() => {
-		let views = 0;
-		let likes = 0;
-		let favorites = 0;
-		for (const p of data.posts) {
-			views += p.views;
-			likes += p.likes;
-			favorites += p.favorites;
-		}
-		return { posts: data.posts.length, views, likes, favorites };
-	});
-
-	let recentActivities = $derived(data.posts.slice(0, 5));
+	let recentActivities = $derived(relation.is_blocked ? [] : data.recent);
 	let coverBg = $derived(data.user?.cover_url || data.user?.avatar_url || '');
 
 	// Auto-link bare https:// URLs in server-sanitized bio_html without touching existing <a> tags
@@ -67,7 +58,7 @@
 	let renderedBioHtml = $derived(linkifyBioHtml(data.user?.bio_html ?? ''));
 
 	$effect(() => {
-		stats = { ...data.stats };
+		stats = data.stats ?? { follower_count: 0, following_count: 0 };
 		errorMsg = '';
 		followingOpen = false;
 		followingList = [];
@@ -203,9 +194,9 @@
 
 							<div class="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500">
 								<span class="font-medium text-slate-400">UID {data.user.id}</span>
-								{#if data.user.userSchool || data.user.userClass}
+								{#if isSelf && auth.user && (auth.user.userSchool || auth.user.userClass)}
 									<span class="text-slate-300">·</span>
-									<span>{[data.user.userSchool, data.user.userClass].filter(Boolean).join(' · ')}</span>
+									<span>{[auth.user.userSchool, auth.user.userClass].filter(Boolean).join(' · ')}</span>
 								{/if}
 								{#if isSelf && auth.user?.email}
 									<span class="text-slate-300">·</span>
@@ -287,19 +278,19 @@
 				<!-- 5-Column Stats Bar -->
 				<div class="mt-6 grid grid-cols-5 divide-x divide-slate-200/70 rounded-2xl border border-slate-100 bg-slate-50/80 py-3.5 text-center">
 					<div class="px-1">
-						<div class="text-lg font-extrabold text-slate-800">{postTotals.posts}</div>
+						<div class="text-lg font-extrabold text-slate-800">{data.stats?.post_count ?? data.total}</div>
 						<div class="mt-0.5 text-[11px] font-medium text-slate-500">帖子</div>
 					</div>
 					<div class="px-1">
-						<div class="text-lg font-extrabold text-slate-800">{postTotals.views}</div>
+						<div class="text-lg font-extrabold text-slate-800">{data.stats?.views ?? '—'}</div>
 						<div class="mt-0.5 text-[11px] font-medium text-slate-500">浏览</div>
 					</div>
 					<div class="px-1">
-						<div class="text-lg font-extrabold text-slate-800">{postTotals.likes}</div>
+						<div class="text-lg font-extrabold text-slate-800">{data.stats?.likes ?? '—'}</div>
 						<div class="mt-0.5 text-[11px] font-medium text-slate-500">获赞</div>
 					</div>
 					<div class="px-1">
-						<div class="text-lg font-extrabold text-slate-800">{postTotals.favorites}</div>
+						<div class="text-lg font-extrabold text-slate-800">{data.stats?.favorites ?? '—'}</div>
 						<div class="mt-0.5 text-[11px] font-medium text-slate-500">收藏</div>
 					</div>
 					<div class="px-1">
@@ -384,7 +375,7 @@
 										发布
 									</span>
 									<a
-										href="/post/{act.id}"
+										href={postLink(act.id, page.url)}
 										class="line-clamp-1 flex-1 font-medium text-slate-700 transition-colors hover:text-[#F04E7C]"
 									>
 										《{act.title}》
@@ -400,11 +391,11 @@
 			</div>
 
 			<!-- Author's Posts Grid -->
-			<div class="amine-surface space-y-4 p-5 sm:p-6">
+			<div id="author-posts" class="amine-surface scroll-mt-36 space-y-4 p-5 sm:p-6">
 				<div class="flex items-center justify-between border-b border-slate-100 pb-3.5">
 					<h2 class="text-base font-extrabold text-slate-800">
 						{isSelf ? '我发布的帖子' : 'TA 的帖子'}
-						<span class="ml-1 text-sm font-semibold text-slate-400">({data.posts.length})</span>
+						<span class="ml-1 text-sm font-semibold text-slate-400">({data.total})</span>
 					</h2>
 					{#if isSelf}
 						<a
@@ -420,6 +411,8 @@
 					<p class="rounded-xl bg-rose-50 p-4 text-xs text-rose-600">
 						你已拉黑该用户，帖子内容已隐藏。
 					</p>
+				{:else if data.postsError}
+					<p class="text-center text-sm text-slate-500">帖子加载失败，请稍后重试。</p>
 				{:else if data.posts.length === 0}
 					<div class="rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 p-10 text-center text-xs text-slate-400">
 						暂无发布内容
@@ -427,7 +420,7 @@
 				{:else}
 					<div class="grid gap-3.5 sm:grid-cols-2">
 						{#each data.posts as post (post.id)}
-							<a href="/post/{post.id}" class="amine-post-card group flex flex-col p-4">
+							<a href={postLink(post.id, page.url)} class="amine-post-card group flex flex-col p-4">
 								<div class="mb-2 flex items-center justify-between gap-2">
 									{#if post.category}
 										<span
@@ -471,6 +464,7 @@
 							</a>
 						{/each}
 					</div>
+					<Pagination total={data.total} limit={data.limit} label="个人主页帖子分页" anchor="#author-posts" />
 				{/if}
 			</div>
 		</section>

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onDestroy, onMount, tick } from 'svelte';
 	import { fly, fade } from 'svelte/transition';
-	import { ApiError, chatWithMascot, type MascotTurn } from '$lib/api/client';
+	import { ApiError, chatWithMascot, fetchMascotInfo, type MascotTurn } from '$lib/api/client';
 	import {
 		getCharacterMeta,
 		MOOD_LABEL,
@@ -39,6 +39,30 @@
 	]);
 	let input = $state('');
 	let sending = $state(false);
+	let configured = $state(false);
+	let mascotName = $state('');
+	let infoRevision = 0;
+
+	async function refreshInfo() {
+		const revision = ++infoRevision;
+		try {
+			const info = await fetchMascotInfo();
+			if (revision !== infoRevision) return;
+			configured = info.configured;
+			mascotName = info.name;
+		} catch {
+			if (revision === infoRevision) configured = false;
+		}
+	}
+
+	onMount(() => {
+		window.addEventListener('mascotsettingschange', refreshInfo);
+		return () => window.removeEventListener('mascotsettingschange', refreshInfo);
+	});
+
+	$effect(() => {
+		if (chatOpen) void refreshInfo();
+	});
 
 	let canvasEl = $state<HTMLCanvasElement | null>(null);
 	let chatListEl = $state<HTMLDivElement | null>(null);
@@ -182,7 +206,7 @@
 
 	async function sendText(rawText: string) {
 		const text = rawText.trim();
-		if (!text || sending) return;
+		if (!text || sending || !configured) return;
 
 		const history = messages.slice(-8);
 		messages = [...messages, { role: 'user', content: text }];
@@ -207,6 +231,7 @@
 				showBubble(res.reply, 4500);
 			}
 		} catch (err) {
+			if (err instanceof ApiError && err.status === 503) void refreshInfo();
 			const detail = err instanceof ApiError ? err.message : '看板娘暂时走神啦，稍后再试试～';
 			messages = [...messages, { role: 'assistant', content: detail }];
 			currentMood = 'sad';
@@ -281,7 +306,7 @@
 						</span>
 						<div class="leading-tight">
 							<div class="flex items-center gap-1.5 text-xs font-extrabold">
-								<span>{activeChar.name}</span>
+								<span class="max-w-40 truncate">{mascotName ? mascotName + ' · ' : ''}{activeChar.name}</span>
 								<span class="rounded-full bg-white/22 px-1.5 py-0.2 text-[10px] font-semibold">
 									{MOOD_LABEL[currentMood]}
 								</span>
@@ -343,7 +368,7 @@
 				{#each QUICK_PROMPTS as chip (chip.label)}
 					<button
 						type="button"
-						disabled={sending}
+						disabled={sending || !configured}
 						onclick={() => sendText(chip.text)}
 						class="cursor-pointer rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[10px] font-semibold text-slate-600 transition hover:border-[#FF6B93]/50 hover:bg-[#FFF0F5] hover:text-[#F04E7C] disabled:opacity-50"
 					>
@@ -358,13 +383,13 @@
 					id="mascot-input"
 					name="mascot_message"
 					bind:value={input}
-					disabled={sending}
-					placeholder="和{activeChar.shortName}聊聊（触发动作表情）..."
+					disabled={sending || !configured}
+					placeholder={configured ? `和${activeChar.shortName}聊聊（触发动作表情）...` : '站娘暂时休息中'}
 					class="amine-input flex-1 rounded-xl px-3 py-1.5 text-xs disabled:bg-slate-50"
 				/>
 				<button
 					type="submit"
-					disabled={sending || !input.trim()}
+					disabled={!configured || sending || !input.trim()}
 					class="amine-btn-primary cursor-pointer rounded-xl px-3.5 py-1.5 text-xs font-bold disabled:opacity-50"
 				>
 					发

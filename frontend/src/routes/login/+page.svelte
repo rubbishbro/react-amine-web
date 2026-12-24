@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { onMount } from 'svelte';
 	import {
 		ApiError,
 		loginWithPassword,
@@ -22,6 +23,11 @@
 	let cooldown = $state(0);
 	let errorMsg = $state('');
 	let noticeMsg = $state('');
+	onMount(() => {
+		if (new URLSearchParams(location.search).get('changed') === 'email') {
+			noticeMsg = '邮箱换绑成功，所有设备已退出，请使用新邮箱重新登录。';
+		}
+	});
 
 	let timer: ReturnType<typeof setInterval> | null = null;
 

@@ -36,6 +36,7 @@ __pycache__/
 
 # Runtime media uploads
 static/uploads/
+backend/private/dm_upload/
 
 # v2 Rust backend & SvelteKit frontend artifacts
 backend/target/

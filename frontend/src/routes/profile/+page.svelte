@@ -7,6 +7,7 @@
 		uploadPublicMedia
 	} from '$lib/api/client';
 	import { auth } from '$lib/stores/auth.svelte';
+	import EmailChangeForm from '$lib/components/EmailChangeForm.svelte';
 
 	let username = $state('');
 	let userSchool = $state('');
@@ -102,8 +103,12 @@
 	}
 
 	async function handleLogout() {
-		await auth.logout();
-		await goto('/');
+		try {
+			await auth.logout();
+			await goto('/');
+		} catch {
+			errorMsg = '退出登录失败，请检查网络后重试。';
+		}
 	}
 </script>
 
@@ -149,6 +154,10 @@
 			</div>
 		</div>
 
+		{#key auth.user.id}
+			<EmailChangeForm email={auth.user.email} />
+		{/key}
+
 		<form
 			onsubmit={handleSave}
 			class="amine-surface space-y-5 p-6 sm:p-7"
@@ -181,7 +190,7 @@
 							{uploadingAvatar ? '上传中...' : '上传头像'}
 							<input
 								type="file"
-								accept="image/*"
+								accept="image/jpeg,image/png,image/gif,image/webp"
 								onchange={(e) => handleMediaUpload(e, 'avatar')}
 								disabled={uploadingAvatar}
 								class="hidden"
@@ -210,7 +219,7 @@
 							{uploadingCover ? '上传中...' : '上传主页头图'}
 							<input
 								type="file"
-								accept="image/*"
+								accept="image/jpeg,image/png,image/gif,image/webp"
 								onchange={(e) => handleMediaUpload(e, 'cover')}
 								disabled={uploadingCover}
 								class="hidden"
@@ -241,7 +250,7 @@
 
 			<div class="grid gap-4 sm:grid-cols-2">
 				<label class="block text-sm">
-					<span class="font-semibold text-slate-700">学校</span>
+					<span class="font-semibold text-slate-700">学校（不公开）</span>
 					<input
 						bind:value={userSchool}
 						maxlength={200}
@@ -251,7 +260,7 @@
 				</label>
 
 				<label class="block text-sm">
-					<span class="font-semibold text-slate-700">班级</span>
+					<span class="font-semibold text-slate-700">班级（不公开）</span>
 					<input
 						bind:value={userClass}
 						maxlength={100}
@@ -314,7 +323,7 @@
 
 			<button
 				type="submit"
-				disabled={saving}
+				disabled={saving || uploadingAvatar || uploadingCover}
 				class="amine-btn-primary cursor-pointer rounded-xl px-6 py-2.5 text-sm font-bold disabled:opacity-60"
 			>
 				{saving ? '保存中...' : '保存并返回我的主页'}

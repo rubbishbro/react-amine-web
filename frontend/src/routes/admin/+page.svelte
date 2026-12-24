@@ -12,6 +12,7 @@
 		type UserMe
 	} from '$lib/api/client';
 	import { auth } from '$lib/stores/auth.svelte';
+	import MascotSettingsPanel from '$lib/components/MascotSettingsPanel.svelte';
 
 	let users = $state<UserMe[]>([]);
 	let announcements = $state<AnnouncementOut[]>([]);
@@ -99,6 +100,8 @@
 {:else}
 	<section class="space-y-6">
 		<h1 class="text-2xl font-bold text-slate-900">管理后台</h1>
+
+		<MascotSettingsPanel />
 
 		{#if noticeMsg}
 			<div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs text-emerald-700">

@@ -6,6 +6,7 @@ pub mod dm;
 pub mod health;
 pub mod interact;
 pub mod mascot;
+pub mod mascot_settings;
 pub mod notifications;
 pub mod posts;
 pub mod relations;
@@ -15,6 +16,7 @@ pub mod users;
 
 use axum::{
     Router,
+    extract::DefaultBodyLimit,
     routing::{delete, get, patch, post, put},
 };
 
@@ -32,6 +34,8 @@ pub fn api_v1_router() -> Router<AppState> {
         .route("/auth/password-reset", post(auth::reset_password))
         // Users & Relations (static routes before /{id})
         .route("/users/me", get(users::get_me).patch(users::update_me))
+        .route("/users/me/email/codes", post(auth::request_email_change))
+        .route("/users/me/email", put(auth::confirm_email_change))
         .route("/users/me/blocked", get(relations::get_my_blocked))
         .route("/users/username/{username}", get(users::get_by_username))
         .route("/users/{id}", get(users::get_by_id))
@@ -139,9 +143,13 @@ pub fn api_v1_router() -> Router<AppState> {
         .route("/dm/ws-ticket", post(dm::issue_ws_ticket))
         .route("/dm/ws/{user_id}", get(dm::ws_handler))
         // Uploads (WebP auto-optimization & private DM attachments)
-        .route("/upload", post(upload::upload_public))
-        .route("/upload/", post(upload::upload_public))
-        .route("/dm_upload/upload", post(upload::upload_dm_attachment))
+        .merge(
+            Router::new()
+                .route("/upload", post(upload::upload_public))
+                .route("/upload/", post(upload::upload_public))
+                .route("/dm_upload/upload", post(upload::upload_dm_attachment))
+                .layer(DefaultBodyLimit::max(upload::MAX_MULTIPART_BYTES)),
+        )
         .route("/dm_upload/download", get(upload::download_dm_attachment))
         // Search
         .route("/search/posts", get(search::search_posts))
@@ -151,6 +159,16 @@ pub fn api_v1_router() -> Router<AppState> {
         .route("/ai/mascot/info", get(mascot::mascot_info))
         .route("/ai/mascot/chat", post(mascot::mascot_chat))
         // Admin
+        .route(
+            "/admin/mascot",
+            get(mascot_settings::get_mascot_settings)
+                .put(mascot_settings::save_mascot_settings)
+                .delete(mascot_settings::reset_mascot_settings),
+        )
+        .route(
+            "/admin/mascot/test",
+            post(mascot_settings::test_mascot_settings),
+        )
         .route("/admin/activate", post(admin::activate_admin))
         .route("/admin/users", get(admin::list_users))
         .route(
@@ -169,4 +187,5 @@ pub fn api_v1_router() -> Router<AppState> {
         )
         // Anime schedule
         .route("/anime/calendar", get(anime::anime_calendar))
+        .route("/anime/covers/{id}", get(anime::anime_cover))
 }
