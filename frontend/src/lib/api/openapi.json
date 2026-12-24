@@ -404,7 +404,7 @@
         },
         "responses": {
           "200": {
-            "description": "Mascot AI reply",
+            "description": "Mascot reply with Live2D mood & motion",
             "content": {
               "application/json": {
                 "schema": {
@@ -413,8 +413,8 @@
               }
             }
           },
-          "503": {
-            "description": "LLM_API_KEY not configured"
+          "400": {
+            "description": "Invalid message"
           }
         }
       }
@@ -3125,6 +3125,12 @@
           "message"
         ],
         "properties": {
+          "character": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "history": {
             "type": "array",
             "items": {
@@ -3141,9 +3147,21 @@
         "type": "object",
         "required": [
           "name",
-          "reply"
+          "character",
+          "reply",
+          "mood",
+          "motion"
         ],
         "properties": {
+          "character": {
+            "type": "string"
+          },
+          "mood": {
+            "type": "string"
+          },
+          "motion": {
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -3157,6 +3175,7 @@
         "required": [
           "name",
           "configured",
+          "llm_enabled",
           "greeting",
           "capabilities"
         ],
@@ -3172,6 +3191,9 @@
           },
           "greeting": {
             "type": "string"
+          },
+          "llm_enabled": {
+            "type": "boolean"
           },
           "name": {
             "type": "string"

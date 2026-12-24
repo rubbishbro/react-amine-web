@@ -1166,10 +1166,14 @@ export interface components {
             marked_read: number;
         };
         MascotChatRequest: {
+            character?: string | null;
             history?: components["schemas"]["MascotTurn"][];
             message: string;
         };
         MascotChatResponse: {
+            character: string;
+            mood: string;
+            motion: string;
             name: string;
             reply: string;
         };
@@ -1177,6 +1181,7 @@ export interface components {
             capabilities: string[];
             configured: boolean;
             greeting: string;
+            llm_enabled: boolean;
             name: string;
         };
         MascotTurn: {
@@ -1658,7 +1663,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Mascot AI reply */
+            /** @description Mascot reply with Live2D mood & motion */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1667,8 +1672,8 @@ export interface operations {
                     "application/json": components["schemas"]["MascotChatResponse"];
                 };
             };
-            /** @description LLM_API_KEY not configured */
-            503: {
+            /** @description Invalid message */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -487,11 +487,12 @@ export function fetchMascotInfo(): Promise<MascotInfoResponse> {
 
 export function chatWithMascot(
 	message: string,
-	history: MascotTurn[] = []
+	history: MascotTurn[] = [],
+	character = 'reimu'
 ): Promise<MascotChatResponse> {
 	return apiJson<MascotChatResponse>('/api/v1/ai/mascot/chat', {
 		method: 'POST',
-		body: JSON.stringify({ message, history })
+		body: JSON.stringify({ message, history, character })
 	});
 }
 
