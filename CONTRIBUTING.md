@@ -15,11 +15,11 @@ react-amine-web/
 ├── frontend/             # v2 前端：Svelte 5 + SvelteKit (TypeScript + Tailwind v4)
 │   ├── src/
 │   └── package.json
-├── deploy/               # 生产网关 (Caddyfile) 与 systemd 服务配置
-├── .github/              # CI 门禁、自动部署与 PR 模板
-├── Amine-Web-fastapi/    # v1 旧后端（迁移参考，勿在 v2 新增功能）
-└── Amine-Web-react/      # v1 旧前端（迁移参考，勿在 v2 新增功能）
+├── deploy/               # 生产网关（Nginx / Caddy）与 systemd 服务配置
+└── .github/              # CI 门禁、自动部署与 PR 模板
 ```
+
+> 旧版 React + FastAPI（v1）历史代码与提交记录已完整归档在 [`history`](../../tree/history) 分支。
 
 ---
 
@@ -57,7 +57,7 @@ cd ../frontend && pnpm gen:api
 
 ## 3. 分支与 PR 规范
 
-1. **禁止直接向 `main` 或 `v2/rewrite` 强推**：一律从目标集成分支拉取特性分支：
+1. **禁止直接向 `main` 强推**：一律从 `main` 拉取特性分支提交 PR：
    - `feat/<module>-<desc>`：新功能（如 `feat/posts-markdown-preview`）
    - `fix/<module>-<desc>`：缺陷修复（如 `fix/dm-ws-reconnect`）
    - `perf/<desc>`：性能优化
