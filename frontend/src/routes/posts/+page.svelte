@@ -120,12 +120,12 @@
 <section
 	bind:this={forumTopEl}
 	style="--board-accent:{activeBoard.accent};--board-dark:{activeBoard.dark};--board-soft:{activeBoard.soft};--board-ring:{activeBoard.ring};--board-grad:{activeBoard.grad};--board-shadow:{activeBoard.shadow}"
-	class="grid scroll-mt-24 gap-5 lg:grid-cols-[224px_1fr] lg:items-start"
+	class="grid scroll-mt-24 grid-cols-1 gap-5 lg:grid-cols-[224px_1fr] lg:items-start"
 >
 	<!-- Left Sticky Board Sidebar (Desktop) / Horizontal Scroll Board Bar (Mobile & Tablet) -->
 	<aside
 		aria-label="论坛板块导航"
-		class="amine-surface p-2.5 lg:sticky lg:top-20 lg:p-3"
+		class="amine-surface min-w-0 p-2.5 lg:sticky lg:top-20 lg:p-3"
 	>
 		<div class="hidden px-2.5 pt-1 pb-2 text-[11px] font-extrabold tracking-wider text-slate-400 lg:block">
 			社团板块大厅
