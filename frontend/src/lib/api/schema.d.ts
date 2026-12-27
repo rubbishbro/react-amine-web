@@ -1339,10 +1339,13 @@ export interface components {
             is_read: boolean;
             /** Format: int32 */
             post_id?: number | null;
+            post_title?: string | null;
             /** Format: int32 */
             recipient_id: number;
+            sender_avatar?: string | null;
             /** Format: int32 */
             sender_id?: number | null;
+            sender_name?: string | null;
             type: string;
         };
         PasswordResetRequest: {

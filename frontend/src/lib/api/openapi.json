@@ -3757,9 +3757,21 @@
             ],
             "format": "int32"
           },
+          "post_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "recipient_id": {
             "type": "integer",
             "format": "int32"
+          },
+          "sender_avatar": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "sender_id": {
             "type": [
@@ -3767,6 +3779,12 @@
               "null"
             ],
             "format": "int32"
+          },
+          "sender_name": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "type": {
             "type": "string"

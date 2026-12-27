@@ -1,13 +1,14 @@
+mod models;
+mod queries;
+
+pub use models::*;
+
 use axum::{
     Json,
     extract::{Path, Query, State},
     http::StatusCode,
 };
-use chrono::NaiveDateTime;
-use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
 use std::{collections::BTreeMap, sync::Arc};
-use utoipa::{IntoParams, ToSchema};
 
 use crate::{
     auth_extract::{AuthUser, OptionalAuthUser},
@@ -16,260 +17,7 @@ use crate::{
     state::AppState,
 };
 
-#[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
-pub struct PostAuthorSummary {
-    pub id: i32,
-    pub username: String,
-    pub avatar_url: Option<String>,
-    pub title: Option<String>,
-    pub is_superuser: bool,
-}
-
-#[derive(Debug, Clone, Serialize, ToSchema)]
-pub struct PostPublic {
-    pub id: i32,
-    pub title: String,
-    pub summary: Option<String>,
-    pub content: String,
-    pub content_html: String,
-    pub category: Option<String>,
-    pub tags: Vec<String>,
-    pub is_published: bool,
-    pub is_pinned: bool,
-    pub pinned_at: Option<NaiveDateTime>,
-    pub views: i32,
-    pub likes: i32,
-    pub favorites: i32,
-    pub replies: i32,
-    pub created_at: NaiveDateTime,
-    pub updated_at: NaiveDateTime,
-    pub author: Option<PostAuthorSummary>,
-    pub last_reply_at: Option<NaiveDateTime>,
-    pub last_replier: Option<PostAuthorSummary>,
-}
-
-#[derive(Debug, Clone, Serialize, ToSchema)]
-pub struct CommunityPulse {
-    pub today_posts: i64,
-    pub total_users: i64,
-    pub active_members: Vec<PostAuthorSummary>,
-}
-
-#[derive(Debug, Clone, Serialize, ToSchema)]
-pub struct PostPage {
-    pub items: Vec<PostPublic>,
-    pub total: i64,
-    pub skip: i64,
-    pub limit: i64,
-    pub all_count: i64,
-    pub category_counts: BTreeMap<String, i64>,
-    pub pulse: Option<CommunityPulse>,
-}
-
-#[derive(Debug, Deserialize, IntoParams)]
-pub struct ListPostsQuery {
-    #[serde(default)]
-    pub skip: i64,
-    #[serde(default = "default_limit")]
-    pub limit: i64,
-    pub category: Option<String>,
-    pub author_id: Option<i32>,
-    /// Sort strictly by publication date instead of prioritizing pinned posts.
-    #[serde(default)]
-    pub latest: bool,
-    /// Sort order: "active" (latest reply bump), "latest" (newest published), or "hot".
-    pub sort: Option<String>,
-}
-
-#[derive(Debug, Deserialize, IntoParams)]
-pub struct GetPostQuery {
-    #[serde(default = "default_true")]
-    pub track_view: bool,
-}
-
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct PostCreateRequest {
-    pub title: String,
-    pub content: String,
-    pub summary: Option<String>,
-    pub category: Option<String>,
-    #[serde(default)]
-    pub tags: Vec<String>,
-    #[serde(default = "default_true")]
-    pub is_published: bool,
-}
-
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct PostUpdateRequest {
-    pub title: Option<String>,
-    pub content: Option<String>,
-    pub summary: Option<String>,
-    pub category: Option<String>,
-    pub tags: Option<Vec<String>>,
-    pub is_published: Option<bool>,
-}
-
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct MarkdownPreviewRequest {
-    pub content: String,
-}
-
-#[derive(Debug, Serialize, ToSchema)]
-pub struct MarkdownPreviewResponse {
-    pub html: String,
-}
-
-fn default_limit() -> i64 {
-    20
-}
-
-fn default_true() -> bool {
-    true
-}
-
-#[derive(Debug, FromRow)]
-pub(crate) struct PostFeedRow {
-    pub id: i32,
-    pub title: String,
-    pub summary: Option<String>,
-    pub content: String,
-    pub content_html: String,
-    pub category: Option<String>,
-    pub tags: Option<Vec<String>>,
-    pub is_published: bool,
-    pub is_pinned: bool,
-    pub pinned_at: Option<NaiveDateTime>,
-    pub views: i32,
-    pub likes_count: i32,
-    pub favorites_count: i32,
-    pub comments_count: i32,
-    pub created_at: NaiveDateTime,
-    pub updated_at: NaiveDateTime,
-    pub author_id: Option<i32>,
-    pub author_username: Option<String>,
-    pub author_avatar_url: Option<String>,
-    pub author_title: Option<String>,
-    pub author_is_superuser: Option<bool>,
-    pub last_reply_at: Option<NaiveDateTime>,
-    pub last_replier_id: Option<i32>,
-    pub last_replier_username: Option<String>,
-    pub last_replier_avatar_url: Option<String>,
-    pub last_replier_title: Option<String>,
-    pub last_replier_is_superuser: Option<bool>,
-}
-
-impl From<PostFeedRow> for PostPublic {
-    fn from(row: PostFeedRow) -> Self {
-        let content_html = if row.content_html.is_empty() {
-            render_safe_html(&row.content)
-        } else {
-            row.content_html
-        };
-        let author = match (row.author_id, row.author_username) {
-            (Some(id), Some(username)) => Some(PostAuthorSummary {
-                id,
-                username,
-                avatar_url: row.author_avatar_url,
-                title: row.author_title,
-                is_superuser: row.author_is_superuser.unwrap_or(false),
-            }),
-            _ => None,
-        };
-        let last_replier = match (row.last_replier_id, row.last_replier_username) {
-            (Some(id), Some(username)) => Some(PostAuthorSummary {
-                id,
-                username,
-                avatar_url: row.last_replier_avatar_url,
-                title: row.last_replier_title,
-                is_superuser: row.last_replier_is_superuser.unwrap_or(false),
-            }),
-            _ => None,
-        };
-        Self {
-            id: row.id,
-            title: row.title,
-            summary: row.summary,
-            content: row.content,
-            content_html,
-            category: row.category,
-            tags: row.tags.unwrap_or_default(),
-            is_published: row.is_published,
-            is_pinned: row.is_pinned,
-            pinned_at: row.pinned_at,
-            views: row.views,
-            likes: row.likes_count,
-            favorites: row.favorites_count,
-            replies: row.comments_count,
-            created_at: row.created_at,
-            updated_at: row.updated_at,
-            author,
-            last_reply_at: row.last_reply_at,
-            last_replier,
-        }
-    }
-}
-
-fn sanitize_tags(tags: Vec<String>) -> Vec<String> {
-    let mut cleaned = Vec::new();
-    for raw in tags {
-        let t = raw.trim().trim_start_matches('#').trim();
-        if !t.is_empty() && t.chars().count() <= 32 && !cleaned.iter().any(|x| x == t) {
-            cleaned.push(t.to_string());
-            if cleaned.len() >= 10 {
-                break;
-            }
-        }
-    }
-    cleaned
-}
-
-async fn fetch_post_public(
-    pool: &sqlx::PgPool,
-    id: i32,
-) -> Result<Option<PostPublic>, sqlx::Error> {
-    let row = sqlx::query_as::<_, PostFeedRow>(
-        r#"
-        SELECT
-            p.id, p.title, p.summary, p.content, p.content_html,
-            p.category, p.tags, p.is_published, p.is_pinned, p.pinned_at,
-            p.views, p.likes_count, p.favorites_count, p.comments_count,
-            p.created_at, p.updated_at,
-            u.id AS author_id,
-            u.username AS author_username,
-            u.avatar_url AS author_avatar_url,
-            u.title AS author_title,
-            u.is_superuser AS author_is_superuser,
-            lr.last_reply_at,
-            lr.last_replier_id,
-            lr.last_replier_username,
-            lr.last_replier_avatar_url,
-            lr.last_replier_title,
-            lr.last_replier_is_superuser
-        FROM public.post p
-        LEFT JOIN public."user" u ON u.id = p.author_id
-        LEFT JOIN LATERAL (
-            SELECT
-                c.created_at AS last_reply_at,
-                ru.id AS last_replier_id,
-                ru.username AS last_replier_username,
-                ru.avatar_url AS last_replier_avatar_url,
-                ru.title AS last_replier_title,
-                ru.is_superuser AS last_replier_is_superuser
-            FROM public.comment c
-            LEFT JOIN public."user" ru ON ru.id = c.author_id
-            WHERE c.post_id = p.id AND c.is_deleted = FALSE
-            ORDER BY c.created_at DESC, c.id DESC
-            LIMIT 1
-        ) lr ON TRUE
-        WHERE p.id = $1
-        "#,
-    )
-    .bind(id)
-    .fetch_optional(pool)
-    .await?;
-
-    Ok(row.map(PostPublic::from))
-}
+use queries::{fetch_category_counts, fetch_community_pulse, fetch_post_feed, fetch_post_public};
 
 #[utoipa::path(
     post,
@@ -341,75 +89,16 @@ pub async fn list_posts(
         .as_ref()
         .ok_or_else(|| AppError::Internal("Database pool is not initialized".into()))?;
 
-    let order_clause = match sort_mode {
-        "active" => {
-            "CASE WHEN NOT $5 THEN p.is_pinned END DESC, \
-             CASE WHEN NOT $5 THEN p.pinned_at END DESC NULLS LAST, \
-             COALESCE(lr.last_reply_at, p.created_at) DESC, p.id DESC"
-        }
-        "hot" => {
-            "CASE WHEN NOT $5 THEN p.is_pinned END DESC, \
-             CASE WHEN NOT $5 THEN p.pinned_at END DESC NULLS LAST, \
-             (p.comments_count * 4 + p.likes_count * 2 + p.favorites_count * 2 + LEAST(p.views / 15, 30)) DESC, \
-             COALESCE(lr.last_reply_at, p.created_at) DESC, p.id DESC"
-        }
-        _ => {
-            "CASE WHEN NOT $5 THEN p.is_pinned END DESC, \
-             CASE WHEN NOT $5 THEN p.pinned_at END DESC NULLS LAST, \
-             p.created_at DESC, p.id DESC"
-        }
-    };
-
-    let sql = format!(
-        r#"
-        SELECT
-            p.id, p.title, p.summary, p.content, p.content_html,
-            p.category, p.tags, p.is_published, p.is_pinned, p.pinned_at,
-            p.views, p.likes_count, p.favorites_count, p.comments_count,
-            p.created_at, p.updated_at,
-            u.id AS author_id,
-            u.username AS author_username,
-            u.avatar_url AS author_avatar_url,
-            u.title AS author_title,
-            u.is_superuser AS author_is_superuser,
-            lr.last_reply_at,
-            lr.last_replier_id,
-            lr.last_replier_username,
-            lr.last_replier_avatar_url,
-            lr.last_replier_title,
-            lr.last_replier_is_superuser
-        FROM public.post p
-        LEFT JOIN public."user" u ON u.id = p.author_id
-        LEFT JOIN LATERAL (
-            SELECT
-                c.created_at AS last_reply_at,
-                ru.id AS last_replier_id,
-                ru.username AS last_replier_username,
-                ru.avatar_url AS last_replier_avatar_url,
-                ru.title AS last_replier_title,
-                ru.is_superuser AS last_replier_is_superuser
-            FROM public.comment c
-            LEFT JOIN public."user" ru ON ru.id = c.author_id
-            WHERE c.post_id = p.id AND c.is_deleted = FALSE
-            ORDER BY c.created_at DESC, c.id DESC
-            LIMIT 1
-        ) lr ON TRUE
-        WHERE p.is_published = TRUE
-          AND ($1::text IS NULL OR p.category = $1)
-          AND ($2::int IS NULL OR p.author_id = $2)
-        ORDER BY {order_clause}
-        OFFSET $3 LIMIT $4
-        "#
-    );
-
-    let rows = sqlx::query_as::<_, PostFeedRow>(&sql)
-        .bind(category.as_deref())
-        .bind(query.author_id)
-        .bind(skip)
-        .bind(limit)
-        .bind(query.latest)
-        .fetch_all(pool)
-        .await?;
+    let items = fetch_post_feed(
+        pool,
+        category.as_deref(),
+        query.author_id,
+        skip,
+        limit,
+        query.latest,
+        sort_mode,
+    )
+    .await?;
 
     let total: i64 = sqlx::query_scalar(
         r#"
@@ -425,79 +114,16 @@ pub async fn list_posts(
     .fetch_one(pool)
     .await?;
 
-    let mut category_counts = BTreeMap::new();
-    let mut all_count = total;
-    let mut pulse = None;
-    if query.author_id.is_none() {
-        let grouped: Vec<(Option<String>, i64)> = sqlx::query_as(
-            r#"
-            SELECT p.category, COUNT(*)
-            FROM public.post p
-            WHERE p.is_published = TRUE
-            GROUP BY p.category
-            "#,
-        )
-        .fetch_all(pool)
-        .await?;
-        let mut sum = 0_i64;
-        for (cat, cnt) in grouped {
-            sum += cnt;
-            if let Some(name) = cat.filter(|s| !s.is_empty()) {
-                category_counts.insert(name, cnt);
-            }
-        }
-        all_count = sum;
-
-        let today_posts: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM public.post WHERE is_published = TRUE AND created_at >= CURRENT_DATE",
-        )
-        .fetch_one(pool)
-        .await?;
-
-        let total_users: i64 = sqlx::query_scalar(
-            r#"SELECT COUNT(*) FROM public."user" WHERE is_active = TRUE AND is_banned = FALSE"#,
-        )
-        .fetch_one(pool)
-        .await?;
-
-        let active_members = sqlx::query_as::<_, PostAuthorSummary>(
-            r#"
-            WITH recent_activity AS (
-                SELECT author_id AS user_id, MAX(created_at) AS last_at
-                FROM public.post
-                WHERE is_published = TRUE AND author_id IS NOT NULL
-                GROUP BY author_id
-                UNION ALL
-                SELECT author_id AS user_id, MAX(created_at) AS last_at
-                FROM public.comment
-                WHERE is_deleted = FALSE
-                GROUP BY author_id
-            ),
-            ranked AS (
-                SELECT user_id, MAX(last_at) AS last_at
-                FROM recent_activity
-                GROUP BY user_id
-            )
-            SELECT u.id, u.username, u.avatar_url, u.title, u.is_superuser
-            FROM ranked r
-            JOIN public."user" u ON u.id = r.user_id
-            WHERE u.is_active = TRUE AND u.is_banned = FALSE
-            ORDER BY r.last_at DESC, u.id DESC
-            LIMIT 8
-            "#,
-        )
-        .fetch_all(pool)
-        .await?;
-
-        pulse = Some(CommunityPulse {
-            today_posts,
-            total_users,
-            active_members,
-        });
-    }
+    let (all_count, category_counts, pulse) = if query.author_id.is_none() {
+        let ((all, counts), pulse) =
+            tokio::try_join!(fetch_category_counts(pool), fetch_community_pulse(pool))?;
+        (all, counts, Some(pulse))
+    } else {
+        (total, BTreeMap::new(), None)
+    };
 
     let page = PostPage {
-        items: rows.into_iter().map(PostPublic::from).collect(),
+        items,
         total,
         skip,
         limit,
@@ -587,7 +213,6 @@ pub async fn create_post(
     .fetch_one(pool)
     .await?;
 
-    // Fan-out system notifications to active followers when published
     if payload.is_published {
         let notif_content = format!("{} 发布了新帖《{}》", user.username, title)
             .chars()

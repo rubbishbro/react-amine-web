@@ -6,7 +6,9 @@
 	import MascotWidget from '$lib/components/MascotWidget.svelte';
 	import BackToTop from '$lib/components/BackToTop.svelte';
 	import ImageLightbox from '$lib/components/ImageLightbox.svelte';
+	import NotificationMenu from '$lib/components/NotificationMenu.svelte';
 	import { auth } from '$lib/stores/auth.svelte';
+	import { notificationsStore } from '$lib/stores/notifications.svelte';
 
 	let { children } = $props();
 	let searchInput = $state('');
@@ -46,10 +48,30 @@
 		mobileMenuOpen = false;
 	});
 
+	$effect(() => {
+		if (!auth.initialized) return;
+		if (auth.user) {
+			void notificationsStore.refreshCounts(true);
+		} else {
+			notificationsStore.reset();
+		}
+	});
+
 	onMount(() => {
 		void auth.init();
-		const onExpired = () => auth.setUser(null);
-		const onOnline = () => { if (auth.unavailable) void auth.init(); };
+		const onExpired = () => {
+			auth.setUser(null);
+			notificationsStore.reset();
+		};
+		const onOnline = () => {
+			if (auth.unavailable) void auth.init();
+			else if (auth.user) void notificationsStore.refreshCounts();
+		};
+		const onVisible = () => {
+			if (document.visibilityState === 'visible' && auth.user) {
+				void notificationsStore.refreshCounts();
+			}
+		};
 		const onKeyDown = (e: KeyboardEvent) => {
 			if (e.key !== '/' || e.altKey || e.ctrlKey || e.metaKey) return;
 			const target = e.target as HTMLElement | null;
@@ -70,10 +92,12 @@
 		};
 		window.addEventListener('aw:session-expired', onExpired);
 		window.addEventListener('online', onOnline);
+		document.addEventListener('visibilitychange', onVisible);
 		window.addEventListener('keydown', onKeyDown);
 		return () => {
 			window.removeEventListener('aw:session-expired', onExpired);
 			window.removeEventListener('online', onOnline);
+			document.removeEventListener('visibilitychange', onVisible);
 			window.removeEventListener('keydown', onKeyDown);
 		};
 	});
@@ -180,29 +204,26 @@
 							<a
 								href="/messages"
 								title="私信会话"
-								aria-label="私信"
-								class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition {page.url.pathname.startsWith('/messages')
+								aria-label={notificationsStore.dmUnreadCount > 0
+									? `私信（${notificationsStore.dmUnreadCount} 条未读）`
+									: '私信'}
+								class="relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition {page.url.pathname.startsWith('/messages')
 									? 'bg-[#FFF0F5] text-[#F04E7C] ring-1 ring-[#FF6B93]/20'
 									: 'text-slate-500 hover:bg-slate-100 hover:text-[#F04E7C]'}"
 							>
 								<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" class="h-4 w-4">
 									<path d="M3 5.5A2.5 2.5 0 0 1 5.5 3h9A2.5 2.5 0 0 1 17 5.5v6A2.5 2.5 0 0 1 14.5 14H8l-4 3v-3.2A2.5 2.5 0 0 1 3 11.5v-6Z" stroke-linejoin="round" />
 								</svg>
+								{#if notificationsStore.dmUnreadCount > 0}
+									<span
+										class="pointer-events-none absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-sky-500 px-1 text-[9px] font-extrabold text-white ring-2 ring-white tabular-nums"
+									>
+										{notificationsStore.dmUnreadCount > 99 ? '99+' : notificationsStore.dmUnreadCount}
+									</span>
+								{/if}
 							</a>
 
-							<a
-								href="/notifications"
-								title="消息通知"
-								aria-label="通知"
-								class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition {page.url.pathname.startsWith('/notifications')
-									? 'bg-[#FFF0F5] text-[#F04E7C] ring-1 ring-[#FF6B93]/20'
-									: 'text-slate-500 hover:bg-slate-100 hover:text-[#F04E7C]'}"
-							>
-								<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" class="h-4 w-4">
-									<path d="M10 3a4.5 4.5 0 0 0-4.5 4.5v2.7L4 12.8c-.3.5 0 1.2.6 1.2h10.8c.6 0 .9-.7.6-1.2l-1.5-2.6V7.5A4.5 4.5 0 0 0 10 3Z" stroke-linejoin="round" />
-									<path d="M8.3 16a2 2 0 0 0 3.4 0" stroke-linecap="round" />
-								</svg>
-							</a>
+							<NotificationMenu />
 
 							{#if auth.user.is_superuser}
 								<a
@@ -283,8 +304,22 @@
 						</a>
 					{/each}
 					{#if auth.user}
-						<a href="/messages" class="rounded-xl bg-slate-50 px-3 py-1.5 text-slate-600">私信</a>
-						<a href="/notifications" class="rounded-xl bg-slate-50 px-3 py-1.5 text-slate-600">通知</a>
+						<a href="/messages" class="inline-flex items-center gap-1 rounded-xl bg-slate-50 px-3 py-1.5 text-slate-600">
+							<span>私信</span>
+							{#if notificationsStore.dmUnreadCount > 0}
+								<span class="rounded-full bg-sky-500 px-1.5 text-[10px] font-bold text-white">
+									{notificationsStore.dmUnreadCount}
+								</span>
+							{/if}
+						</a>
+						<a href="/notifications" class="inline-flex items-center gap-1 rounded-xl bg-slate-50 px-3 py-1.5 text-slate-600">
+							<span>通知</span>
+							{#if notificationsStore.unreadCount > 0}
+								<span class="rounded-full bg-[#F04E7C] px-1.5 text-[10px] font-bold text-white">
+									{notificationsStore.unreadCount}
+								</span>
+							{/if}
+						</a>
 						<a href="/blacklist" class="rounded-xl bg-slate-50 px-3 py-1.5 text-slate-600">黑名单</a>
 						{#if auth.user.is_superuser}
 							<a href="/admin" class="rounded-xl bg-[#FFF0F5] px-3 py-1.5 text-[#F04E7C]">管理后台</a>

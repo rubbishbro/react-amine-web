@@ -13,6 +13,7 @@
 		type DmThreadSummary
 	} from '$lib/api/client';
 	import { auth } from '$lib/stores/auth.svelte';
+	import { notificationsStore } from '$lib/stores/notifications.svelte';
 
 	let { initialPeerId = null }: { initialPeerId?: number | null } = $props();
 
@@ -126,6 +127,7 @@
 					messages = messages.map((m) => ids.includes(m.id) ? { ...m, is_read: true } : m);
 				}
 				void refreshThreads();
+				void notificationsStore.refreshCounts(true);
 			}).catch(() => {
 				if (current === generation) errorMsg = '已读状态同步失败，请重新打开会话';
 			}).finally(() => ids.forEach((id) => reading.delete(id)));
@@ -173,6 +175,7 @@
 							const peer = msg.sender_id === uid ? msg.receiver_id : msg.sender_id;
 							if (peer === activePeerId) append(msg, msg.sender_id === uid);
 							void refreshThreads();
+				void notificationsStore.refreshCounts(true);
 						} else if (parsed.event === 'message_recalled' && parsed.data) {
 							const recalled = parsed.data;
 							messages = messages.map((m) => (m.id === recalled.id ? recalled : m));

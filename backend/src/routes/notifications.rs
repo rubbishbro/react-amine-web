@@ -17,10 +17,13 @@ pub struct NotificationOut {
     pub id: i32,
     pub recipient_id: i32,
     pub sender_id: Option<i32>,
+    pub sender_name: Option<String>,
+    pub sender_avatar: Option<String>,
     #[sqlx(rename = "type_text")]
     #[serde(rename = "type")]
     pub notif_type: String,
     pub post_id: Option<i32>,
+    pub post_title: Option<String>,
     pub comment_id: Option<i32>,
     pub content: Option<String>,
     pub is_read: bool,
@@ -102,12 +105,19 @@ pub async fn list_notifications(
 
     let rows = sqlx::query_as::<_, NotificationOut>(
         r#"
-        SELECT id, recipient_id, sender_id, type::text AS type_text,
-               post_id, comment_id, content, is_read, created_at
-        FROM public.notification
-        WHERE recipient_id = $1
-          AND ($2 = FALSE OR is_read = FALSE)
-        ORDER BY created_at DESC, id DESC
+        SELECT n.id, n.recipient_id, n.sender_id,
+               u.username AS sender_name,
+               u.avatar_url AS sender_avatar,
+               n.type::text AS type_text,
+               n.post_id,
+               p.title AS post_title,
+               n.comment_id, n.content, n.is_read, n.created_at
+        FROM public.notification n
+        LEFT JOIN public."user" u ON u.id = n.sender_id
+        LEFT JOIN public.post p ON p.id = n.post_id
+        WHERE n.recipient_id = $1
+          AND ($2 = FALSE OR n.is_read = FALSE)
+        ORDER BY n.created_at DESC, n.id DESC
         OFFSET $3 LIMIT $4
         "#,
     )
@@ -165,11 +175,23 @@ pub async fn mark_read(
 
     let row = sqlx::query_as::<_, NotificationOut>(
         r#"
-        UPDATE public.notification
-        SET is_read = TRUE
-        WHERE id = $1 AND recipient_id = $2
-        RETURNING id, recipient_id, sender_id, type::text AS type_text,
-                  post_id, comment_id, content, is_read, created_at
+        WITH updated AS (
+            UPDATE public.notification
+            SET is_read = TRUE
+            WHERE id = $1 AND recipient_id = $2
+            RETURNING id, recipient_id, sender_id, type::text AS type_text,
+                      post_id, comment_id, content, is_read, created_at
+        )
+        SELECT n.id, n.recipient_id, n.sender_id,
+               u.username AS sender_name,
+               u.avatar_url AS sender_avatar,
+               n.type_text,
+               n.post_id,
+               p.title AS post_title,
+               n.comment_id, n.content, n.is_read, n.created_at
+        FROM updated n
+        LEFT JOIN public."user" u ON u.id = n.sender_id
+        LEFT JOIN public.post p ON p.id = n.post_id
         "#,
     )
     .bind(notification_id)
