@@ -42,6 +42,8 @@ pub struct PostPublic {
 pub struct CommunityPulse {
     pub today_posts: i64,
     pub total_users: i64,
+    pub online_count: i64,
+    pub online_user_ids: Vec<i32>,
     pub active_members: Vec<PostAuthorSummary>,
 }
 

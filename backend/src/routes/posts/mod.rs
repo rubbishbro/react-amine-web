@@ -81,7 +81,13 @@ pub async fn list_posts(
         sort_mode
     );
     if let Some(cached) = state.feed_cache.get(&cache_key).await {
-        return Ok(Json((*cached).clone()));
+        let mut page = (*cached).clone();
+        if let Some(pulse) = page.pulse.as_mut() {
+            let online_ids = state.dm_hub.online_user_ids().await;
+            pulse.online_count = online_ids.len() as i64;
+            pulse.online_user_ids = online_ids;
+        }
+        return Ok(Json(page));
     }
 
     let pool = state
@@ -114,13 +120,19 @@ pub async fn list_posts(
     .fetch_one(pool)
     .await?;
 
-    let (all_count, category_counts, pulse) = if query.author_id.is_none() {
+    let (all_count, category_counts, mut pulse) = if query.author_id.is_none() {
         let ((all, counts), pulse) =
             tokio::try_join!(fetch_category_counts(pool), fetch_community_pulse(pool))?;
         (all, counts, Some(pulse))
     } else {
         (total, BTreeMap::new(), None)
     };
+
+    if let Some(p) = pulse.as_mut() {
+        let online_ids = state.dm_hub.online_user_ids().await;
+        p.online_count = online_ids.len() as i64;
+        p.online_user_ids = online_ids;
+    }
 
     let page = PostPage {
         items,

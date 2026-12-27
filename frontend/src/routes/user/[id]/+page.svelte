@@ -20,6 +20,8 @@
 	} from '$lib/api/client';
 	import { getCategoryStyle } from '$lib/config/categories';
 	import { auth } from '$lib/stores/auth.svelte';
+	import { realtime } from '$lib/stores/realtime.svelte';
+	import { formatRelativeTime } from '$lib/time';
 
 	let { data }: { data: PageData } = $props();
 
@@ -36,6 +38,13 @@
 	let errorMsg = $state('');
 
 	let isSelf = $derived(Boolean(auth.user && data.user && auth.user.id === data.user.id));
+	let userOnline = $derived(
+		Boolean(
+			data.user &&
+				(realtime.isOnline(data.user.id) || (isSelf && realtime.status === 'connected'))
+		)
+	);
+	let userLastSeen = $derived(data.user ? realtime.lastSeen(data.user.id) : null);
 
 	let recentActivities = $derived(relation.is_blocked ? [] : data.recent);
 	let coverBg = $derived(data.user?.cover_url || data.user?.avatar_url || '');
@@ -190,6 +199,16 @@
 								<h1 class="text-xl font-extrabold tracking-tight text-slate-800 sm:text-2xl">
 									{data.user.username}
 								</h1>
+								{#if userOnline}
+									<span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-200/80">
+										<span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+										<span>在线</span>
+									</span>
+								{:else if userLastSeen}
+									<span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-500">
+										最近在线 {formatRelativeTime(userLastSeen)}
+									</span>
+								{/if}
 								{#if data.user.is_superuser}
 									<span class="rounded-full bg-[#FFF0F5] px-2.5 py-0.5 text-[11px] font-bold text-[#F04E7C] ring-1 ring-[#FF6B93]/25">
 										管理员

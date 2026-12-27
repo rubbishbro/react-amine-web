@@ -1075,6 +1075,26 @@
         }
       }
     },
+    "/api/v1/dm/presence": {
+      "get": {
+        "tags": [
+          "dm"
+        ],
+        "operationId": "get_presence",
+        "responses": {
+          "200": {
+            "description": "Currently online user IDs and count",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresenceResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dm/send": {
       "post": {
         "tags": [
@@ -3109,6 +3129,8 @@
         "required": [
           "today_posts",
           "total_users",
+          "online_count",
+          "online_user_ids",
           "active_members"
         ],
         "properties": {
@@ -3116,6 +3138,17 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PostAuthorSummary"
+            }
+          },
+          "online_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "online_user_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
             }
           },
           "today_posts": {
@@ -3208,6 +3241,8 @@
         "required": [
           "other_id",
           "other_name",
+          "other_is_superuser",
+          "other_online",
           "unread_count",
           "last_message"
         ],
@@ -3215,12 +3250,37 @@
           "last_message": {
             "$ref": "#/components/schemas/DmMessageOut"
           },
+          "other_avatar": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "other_id": {
             "type": "integer",
             "format": "int32"
           },
+          "other_is_superuser": {
+            "type": "boolean"
+          },
+          "other_last_seen": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
           "other_name": {
             "type": "string"
+          },
+          "other_online": {
+            "type": "boolean"
+          },
+          "other_title": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "unread_count": {
             "type": "integer",
@@ -4104,6 +4164,26 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "PresenceResponse": {
+        "type": "object",
+        "required": [
+          "online_count",
+          "online_user_ids"
+        ],
+        "properties": {
+          "online_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "online_user_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
           }
         }
       },

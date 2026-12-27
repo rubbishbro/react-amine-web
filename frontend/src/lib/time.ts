@@ -38,3 +38,29 @@ export function formatRelativeTime(iso: string | null | undefined): string {
 	}
 	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
+
+export function formatChatClock(iso: string | null | undefined): string {
+	const d = parseServerDate(iso);
+	if (!d) return '';
+	const pad = (n: number) => String(n).padStart(2, '0');
+	return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export function formatChatDivider(iso: string | null | undefined): string {
+	const d = parseServerDate(iso);
+	if (!d) return '';
+	const now = new Date();
+	const pad = (n: number) => String(n).padStart(2, '0');
+	const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+	const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+	const msgDayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+	const dayDiff = Math.round((todayStart - msgDayStart) / 86_400_000);
+
+	if (dayDiff === 0) return `今天 ${hm}`;
+	if (dayDiff === 1) return `昨天 ${hm}`;
+	if (d.getFullYear() === now.getFullYear()) {
+		return `${d.getMonth() + 1}月${d.getDate()}日 ${hm}`;
+	}
+	return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${hm}`;
+}

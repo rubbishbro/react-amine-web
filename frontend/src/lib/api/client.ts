@@ -25,6 +25,7 @@ export type NotificationOut = components['schemas']['NotificationOut'];
 export type AnnouncementOut = components['schemas']['AnnouncementOut'];
 export type DmMessageOut = components['schemas']['DmMessageOut'];
 export type DmThreadSummary = components['schemas']['DmThreadSummary'];
+export type PresenceResponse = components['schemas']['PresenceResponse'];
 export type WsTicketResponse = components['schemas']['WsTicketResponse'];
 export type UploadResponse = components['schemas']['UploadResponse'];
 export type MascotInfoResponse = components['schemas']['MascotInfoResponse'];
@@ -364,6 +365,12 @@ export function sendDmMessage(receiverId: number, content: string): Promise<DmMe
 
 export function recallDmMessage(messageId: number): Promise<DmMessageOut> {
 	return apiJson<DmMessageOut>(`/api/v1/dm/${messageId}/recall`, { method: 'POST' });
+}
+
+export function fetchDmPresence(
+	customFetch: typeof fetch = fetch
+): Promise<PresenceResponse> {
+	return apiJson<PresenceResponse>('/api/v1/dm/presence', {}, customFetch, false);
 }
 
 export function issueDmWsTicket(): Promise<WsTicketResponse> {

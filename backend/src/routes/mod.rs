@@ -140,6 +140,7 @@ pub fn api_v1_router() -> Router<AppState> {
         .route("/dm/{message_id}/recall", post(dm::recall_message))
         .route("/dm/{message_id}", delete(dm::delete_message))
         .route("/dm/unread-count", get(dm::unread_count))
+        .route("/dm/presence", get(dm::get_presence))
         .route("/dm/ws-ticket", post(dm::issue_ws_ticket))
         .route("/dm/ws/{user_id}", get(dm::ws_handler))
         // Uploads (WebP auto-optimization & private DM attachments)

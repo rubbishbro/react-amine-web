@@ -34,8 +34,19 @@ pub struct DmMessageOut {
 pub struct DmThreadSummary {
     pub other_id: i32,
     pub other_name: String,
+    pub other_avatar: Option<String>,
+    pub other_title: Option<String>,
+    pub other_is_superuser: bool,
+    pub other_online: bool,
+    pub other_last_seen: Option<NaiveDateTime>,
     pub unread_count: i64,
     pub last_message: DmMessageOut,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct PresenceResponse {
+    pub online_count: i64,
+    pub online_user_ids: Vec<i32>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -98,6 +109,9 @@ struct DmRow {
 struct DmThreadRow {
     other_id: i32,
     other_name: String,
+    other_avatar: Option<String>,
+    other_title: Option<String>,
+    other_is_superuser: bool,
     unread_count: i64,
     id: i32,
     sender_id: i32,
@@ -278,6 +292,9 @@ pub async fn list_threads(
         SELECT
             l.other_id,
             COALESCE(u.username, l.other_id::text) AS other_name,
+            u.avatar_url AS other_avatar,
+            u.title AS other_title,
+            COALESCE(u.is_superuser, FALSE) AS other_is_superuser,
             COALESCE(un.unread_count, 0) AS unread_count,
             l.id, l.sender_id, l.receiver_id, l.content, l.attachment_id,
             l.is_read, l.recalled, l.created_at
@@ -291,11 +308,22 @@ pub async fn list_threads(
     .fetch_all(pool)
     .await?;
 
-    let threads = rows
-        .into_iter()
-        .map(|r| DmThreadSummary {
+    let mut threads = Vec::with_capacity(rows.len());
+    for r in rows {
+        let other_online = state.dm_hub.is_online(r.other_id).await;
+        let other_last_seen = if other_online {
+            None
+        } else {
+            state.dm_hub.last_seen(r.other_id).await
+        };
+        threads.push(DmThreadSummary {
             other_id: r.other_id,
             other_name: r.other_name,
+            other_avatar: r.other_avatar,
+            other_title: r.other_title,
+            other_is_superuser: r.other_is_superuser,
+            other_online,
+            other_last_seen,
             unread_count: r.unread_count,
             last_message: DmMessageOut {
                 id: r.id,
@@ -311,10 +339,25 @@ pub async fn list_threads(
                 recalled: r.recalled,
                 created_at: r.created_at,
             },
-        })
-        .collect();
+        });
+    }
 
     Ok(Json(threads))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/dm/presence",
+    tag = "dm",
+    responses((status = 200, description = "Currently online user IDs and count", body = PresenceResponse))
+)]
+pub async fn get_presence(State(state): State<AppState>) -> Json<PresenceResponse> {
+    let online_user_ids = state.dm_hub.online_user_ids().await;
+    let online_count = online_user_ids.len() as i64;
+    Json(PresenceResponse {
+        online_count,
+        online_user_ids,
+    })
 }
 
 #[utoipa::path(
@@ -391,10 +434,21 @@ pub async fn mark_thread_read(
     )
     .bind(other_id)
     .bind(user.id)
-    .bind(payload.message_ids)
+    .bind(&payload.message_ids)
     .execute(pool)
     .await?
     .rows_affected();
+
+    if marked_read > 0 {
+        let ev = serde_json::json!({
+            "event": "messages_read",
+            "data": {
+                "reader_id": user.id,
+                "message_ids": payload.message_ids,
+            }
+        });
+        state.dm_hub.send_json(other_id, &ev).await;
+    }
 
     Ok(Json(MarkedReadResponse { marked_read }))
 }
@@ -595,7 +649,8 @@ struct ClientWsFrame {
 }
 
 async fn handle_socket(mut socket: WebSocket, state: AppState, user_id: i32) {
-    let Some((conn_id, mut rx)) = state.dm_hub.register(user_id).await else {
+    let Some((conn_id, mut rx, became_online)) = state.dm_hub.register_with_presence(user_id).await
+    else {
         let _ = socket
             .send(WsMessage::Text(
                 r#"{"event":"error","detail":"Too many connections"}"#.into(),
@@ -604,6 +659,29 @@ async fn handle_socket(mut socket: WebSocket, state: AppState, user_id: i32) {
         let _ = socket.send(WsMessage::Close(None)).await;
         return;
     };
+
+    let snapshot = serde_json::json!({
+        "event": "presence_snapshot",
+        "data": {
+            "online_user_ids": state.dm_hub.online_user_ids().await,
+        }
+    });
+    let _ = socket
+        .send(WsMessage::Text(snapshot.to_string().into()))
+        .await;
+
+    if became_online {
+        state
+            .dm_hub
+            .broadcast_json(&serde_json::json!({
+                "event": "presence_change",
+                "data": {
+                    "user_id": user_id,
+                    "online": true,
+                }
+            }))
+            .await;
+    }
 
     loop {
         tokio::select! {
@@ -626,6 +704,23 @@ async fn handle_socket(mut socket: WebSocket, state: AppState, user_id: i32) {
                         match frame.event.as_str() {
                             "ping" => {
                                 let _ = socket.send(WsMessage::Text(r#"{"event":"pong"}"#.into())).await;
+                            }
+                            "typing" => {
+                                if let Some(rid) = frame.receiver_id
+                                    && rid > 0
+                                    && rid != user_id
+                                {
+                                    state
+                                        .dm_hub
+                                        .send_json(
+                                            rid,
+                                            &serde_json::json!({
+                                                "event": "typing",
+                                                "data": { "sender_id": user_id }
+                                            }),
+                                        )
+                                        .await;
+                                }
                             }
                             "send" => {
                                 if let (Some(rid), Some(content)) = (frame.receiver_id, frame.content)
@@ -666,5 +761,18 @@ async fn handle_socket(mut socket: WebSocket, state: AppState, user_id: i32) {
         }
     }
 
-    state.dm_hub.unregister(user_id, conn_id).await;
+    let went_offline = state.dm_hub.unregister(user_id, conn_id).await;
+    if went_offline {
+        state
+            .dm_hub
+            .broadcast_json(&serde_json::json!({
+                "event": "presence_change",
+                "data": {
+                    "user_id": user_id,
+                    "online": false,
+                    "last_seen": state.dm_hub.last_seen(user_id).await,
+                }
+            }))
+            .await;
+    }
 }

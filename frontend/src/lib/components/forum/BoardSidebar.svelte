@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { PostPage } from '$lib/api/client';
 	import type { CategoryMeta } from '$lib/config/categories';
+	import { realtime } from '$lib/stores/realtime.svelte';
 	import UserAvatar from '$lib/components/UserAvatar.svelte';
 
 	let {
@@ -20,6 +21,17 @@
 	function boardCount(boardKey: string): number {
 		if (!boardKey) return pageData.all_count ?? pageData.total;
 		return pageData.category_counts?.[boardKey] ?? 0;
+	}
+
+	let liveOnlineCount = $derived(
+		realtime.status === 'connected'
+			? Math.max(realtime.onlineCount, 1)
+			: Math.max(realtime.onlineCount, pageData.pulse?.online_count ?? 0)
+	);
+
+	function isMemberOnline(uid: number): boolean {
+		if (realtime.status === 'connected') return realtime.isOnline(uid);
+		return realtime.isOnline(uid) || Boolean(pageData.pulse?.online_user_ids?.includes(uid));
 	}
 </script>
 
@@ -69,22 +81,28 @@
 				<span>社区动态</span>
 				<span class="inline-flex items-center gap-1 font-semibold text-emerald-600">
 					<span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
-					<span>今日 +{pageData.pulse.today_posts}</span>
+					<span>{liveOnlineCount} 人在线</span>
 				</span>
 			</div>
 
-			<div class="grid grid-cols-2 gap-1.5 px-1">
-				<div class="rounded-xl bg-slate-50/90 px-2.5 py-2 text-center">
+			<div class="grid grid-cols-3 gap-1 px-0.5">
+				<div class="rounded-xl bg-slate-50/90 px-1.5 py-2 text-center">
+					<div class="text-sm font-extrabold text-slate-800 tabular-nums">
+						+{pageData.pulse.today_posts}
+					</div>
+					<div class="text-[10px] font-medium text-slate-400">今日</div>
+				</div>
+				<div class="rounded-xl bg-slate-50/90 px-1.5 py-2 text-center">
 					<div class="text-sm font-extrabold text-slate-800 tabular-nums">
 						{pageData.all_count}
 					</div>
-					<div class="text-[10px] font-medium text-slate-400">主题帖</div>
+					<div class="text-[10px] font-medium text-slate-400">主题</div>
 				</div>
-				<div class="rounded-xl bg-slate-50/90 px-2.5 py-2 text-center">
+				<div class="rounded-xl bg-slate-50/90 px-1.5 py-2 text-center">
 					<div class="text-sm font-extrabold text-slate-800 tabular-nums">
 						{pageData.pulse.total_users}
 					</div>
-					<div class="text-[10px] font-medium text-slate-400">社团成员</div>
+					<div class="text-[10px] font-medium text-slate-400">成员</div>
 				</div>
 			</div>
 
@@ -95,10 +113,13 @@
 						{#each pageData.pulse.active_members as member (member.id)}
 							<a
 								href="/user/{member.id}"
-								title="{member.username}{member.title ? ` · ${member.title}` : ''}"
-								class="rounded-full ring-2 ring-white transition hover:z-10 hover:scale-110 hover:ring-[#FF6B93]/45"
+								title="{member.username}{isMemberOnline(member.id) ? '（在线）' : ''}{member.title ? ` · ${member.title}` : ''}"
+								class="relative rounded-full ring-2 ring-white transition hover:z-10 hover:scale-110 hover:ring-[#FF6B93]/45"
 							>
 								<UserAvatar src={member.avatar_url} name={member.username} size={26} />
+								{#if isMemberOnline(member.id)}
+									<span class="absolute right-0 bottom-0 h-2 w-2 rounded-full bg-emerald-500 ring-1 ring-white"></span>
+								{/if}
 							</a>
 						{/each}
 					</div>

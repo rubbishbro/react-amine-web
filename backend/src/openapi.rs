@@ -18,7 +18,7 @@ use crate::{
         },
         dm::{
             self, DeletedMessageResponse, DmMessageOut, DmThreadSummary, MarkedReadResponse,
-            ReadMessagesRequest, SendMessageRequest, WsTicketResponse,
+            PresenceResponse, ReadMessagesRequest, SendMessageRequest, WsTicketResponse,
         },
         health::{self, HealthResponse},
         interact::{
@@ -32,8 +32,8 @@ use crate::{
             MarkedCountResponse, NotificationOut, UnreadCountResponse,
         },
         posts::{
-            self, MarkdownPreviewRequest, MarkdownPreviewResponse, PostAuthorSummary,
-            PostCreateRequest, PostPage, PostPublic, PostUpdateRequest,
+            self, CommunityPulse, MarkdownPreviewRequest, MarkdownPreviewResponse,
+            PostAuthorSummary, PostCreateRequest, PostPage, PostPublic, PostUpdateRequest,
         },
         relations::{self, RelationActionResponse, RelationStatus, UserRelationStats},
         search::{self, SearchAllResponse},
@@ -106,6 +106,7 @@ use crate::{
         dm::recall_message,
         dm::delete_message,
         dm::unread_count,
+        dm::get_presence,
         dm::issue_ws_ticket,
         upload::upload_public,
         upload::upload_dm_attachment,
@@ -151,6 +152,7 @@ use crate::{
         RelationStatus,
         UserRelationStats,
         PostAuthorSummary,
+        CommunityPulse,
         PostPublic,
         PostPage,
         PostCreateRequest,
@@ -178,6 +180,7 @@ use crate::{
         MarkedReadResponse,
         ReadMessagesRequest,
         DeletedMessageResponse,
+        PresenceResponse,
         WsTicketResponse,
         UploadResponse,
         DmUploadResponse,

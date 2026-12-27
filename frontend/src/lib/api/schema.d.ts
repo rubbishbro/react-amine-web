@@ -404,6 +404,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dm/presence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_presence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dm/send": {
         parameters: {
             query?: never;
@@ -1164,6 +1180,9 @@ export interface components {
         CommunityPulse: {
             active_members: components["schemas"]["PostAuthorSummary"][];
             /** Format: int64 */
+            online_count: number;
+            online_user_ids: number[];
+            /** Format: int64 */
             today_posts: number;
             /** Format: int64 */
             total_users: number;
@@ -1194,9 +1213,15 @@ export interface components {
         };
         DmThreadSummary: {
             last_message: components["schemas"]["DmMessageOut"];
+            other_avatar?: string | null;
             /** Format: int32 */
             other_id: number;
+            other_is_superuser: boolean;
+            /** Format: date-time */
+            other_last_seen?: string | null;
             other_name: string;
+            other_online: boolean;
+            other_title?: string | null;
             /** Format: int64 */
             unread_count: number;
         };
@@ -1425,6 +1450,11 @@ export interface components {
             summary?: string | null;
             tags?: string[] | null;
             title?: string | null;
+        };
+        PresenceResponse: {
+            /** Format: int64 */
+            online_count: number;
+            online_user_ids: number[];
         };
         ProfileUpdateRequest: {
             avatar_url?: string | null;
@@ -2403,6 +2433,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CommentWithAuthor"][];
+                };
+            };
+        };
+    };
+    get_presence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Currently online user IDs and count */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresenceResponse"];
                 };
             };
         };

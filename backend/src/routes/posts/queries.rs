@@ -171,6 +171,8 @@ pub(super) async fn fetch_community_pulse(
     Ok(CommunityPulse {
         today_posts,
         total_users,
+        online_count: 0,
+        online_user_ids: Vec::new(),
         active_members,
     })
 }

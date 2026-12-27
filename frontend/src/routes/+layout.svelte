@@ -9,6 +9,8 @@
 	import NotificationMenu from '$lib/components/NotificationMenu.svelte';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { notificationsStore } from '$lib/stores/notifications.svelte';
+	import { realtime } from '$lib/stores/realtime.svelte';
+	import { fetchDmPresence } from '$lib/api/client';
 
 	let { children } = $props();
 	let searchInput = $state('');
@@ -52,8 +54,13 @@
 		if (!auth.initialized) return;
 		if (auth.user) {
 			void notificationsStore.refreshCounts(true);
+			realtime.connect(auth.user.id);
 		} else {
 			notificationsStore.reset();
+			realtime.disconnect();
+			void fetchDmPresence()
+				.then((res) => realtime.seedPresence(res.online_user_ids))
+				.catch(() => {});
 		}
 	});
 
@@ -62,6 +69,7 @@
 		const onExpired = () => {
 			auth.setUser(null);
 			notificationsStore.reset();
+			realtime.disconnect();
 		};
 		const onOnline = () => {
 			if (auth.unavailable) void auth.init();
@@ -95,6 +103,7 @@
 		document.addEventListener('visibilitychange', onVisible);
 		window.addEventListener('keydown', onKeyDown);
 		return () => {
+			realtime.disconnect();
 			window.removeEventListener('aw:session-expired', onExpired);
 			window.removeEventListener('online', onOnline);
 			document.removeEventListener('visibilitychange', onVisible);
