@@ -1161,6 +1161,13 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        CommunityPulse: {
+            active_members: components["schemas"]["PostAuthorSummary"][];
+            /** Format: int64 */
+            today_posts: number;
+            /** Format: int64 */
+            total_users: number;
+        };
         DeletedCountResponse: {
             /** Format: int64 */
             deleted: number;
@@ -1372,6 +1379,7 @@ export interface components {
             items: components["schemas"]["PostPublic"][];
             /** Format: int64 */
             limit: number;
+            pulse?: null | components["schemas"]["CommunityPulse"];
             /** Format: int64 */
             skip: number;
             /** Format: int64 */

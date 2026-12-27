@@ -10,6 +10,8 @@
 
 	let { children } = $props();
 	let searchInput = $state('');
+	let searchInputEl = $state<HTMLInputElement | null>(null);
+	let searchFocused = $state(false);
 	let mobileMenuOpen = $state(false);
 
 	let isTagMode = $derived(searchInput.trim().startsWith('#'));
@@ -48,11 +50,31 @@
 		void auth.init();
 		const onExpired = () => auth.setUser(null);
 		const onOnline = () => { if (auth.unavailable) void auth.init(); };
+		const onKeyDown = (e: KeyboardEvent) => {
+			if (e.key !== '/' || e.altKey || e.ctrlKey || e.metaKey) return;
+			const target = e.target as HTMLElement | null;
+			if (
+				target &&
+				(target.tagName === 'INPUT' ||
+					target.tagName === 'TEXTAREA' ||
+					target.tagName === 'SELECT' ||
+					target.isContentEditable)
+			) {
+				return;
+			}
+			if (searchInputEl) {
+				e.preventDefault();
+				searchInputEl.focus();
+				searchInputEl.select();
+			}
+		};
 		window.addEventListener('aw:session-expired', onExpired);
 		window.addEventListener('online', onOnline);
+		window.addEventListener('keydown', onKeyDown);
 		return () => {
 			window.removeEventListener('aw:session-expired', onExpired);
 			window.removeEventListener('online', onOnline);
+			window.removeEventListener('keydown', onKeyDown);
 		};
 	});
 
@@ -113,13 +135,27 @@
 						</span>
 					{/if}
 					<input
+						bind:this={searchInputEl}
 						id="global-search"
 						name="q"
 						bind:value={searchInput}
+						onfocus={() => (searchFocused = true)}
+						onblur={() => (searchFocused = false)}
+						onkeydown={(e) => {
+							if (e.key === 'Escape') searchInputEl?.blur();
+						}}
 						type="search"
 						placeholder="搜索帖子、用户或 #标签..."
 						class="w-full bg-transparent text-xs text-slate-700 outline-none placeholder:text-slate-400"
 					/>
+					{#if !searchFocused && !searchInput}
+						<kbd
+							title="按 / 键快速聚焦搜索框"
+							class="hidden shrink-0 rounded border border-slate-200/90 bg-white px-1.5 py-0.5 text-[10px] font-bold text-slate-400 shadow-2xs lg:inline-block"
+						>
+							/
+						</kbd>
+					{/if}
 				</form>
 
 				<div class="order-2 flex shrink-0 items-center gap-1.5 lg:order-3">

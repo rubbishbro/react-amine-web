@@ -26,7 +26,8 @@ export const load: PageLoad = async ({ fetch, url }) => {
 				skip,
 				limit,
 				all_count: 0,
-				category_counts: {} as Record<string, number>
+				category_counts: {} as Record<string, number>,
+				pulse: null
 			},
 			category,
 			sort,

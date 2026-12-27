@@ -3104,6 +3104,30 @@
           }
         }
       },
+      "CommunityPulse": {
+        "type": "object",
+        "required": [
+          "today_posts",
+          "total_users",
+          "active_members"
+        ],
+        "properties": {
+          "active_members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PostAuthorSummary"
+            }
+          },
+          "today_posts": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total_users": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "DeletedCountResponse": {
         "type": "object",
         "required": [
@@ -3885,6 +3909,16 @@
           "limit": {
             "type": "integer",
             "format": "int64"
+          },
+          "pulse": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CommunityPulse"
+              }
+            ]
           },
           "skip": {
             "type": "integer",

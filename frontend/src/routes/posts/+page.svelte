@@ -203,6 +203,50 @@
 				</a>
 			{/each}
 		</nav>
+
+		{#if !data.error && data.pageData.pulse}
+			<div class="mt-3 hidden border-t border-slate-100 pt-3 lg:block">
+				<div class="mb-2 flex items-center justify-between px-2 text-[11px] font-extrabold tracking-wider text-slate-400">
+					<span>社区动态</span>
+					<span class="inline-flex items-center gap-1 font-semibold text-emerald-600">
+						<span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+						<span>今日 +{data.pageData.pulse.today_posts}</span>
+					</span>
+				</div>
+
+				<div class="grid grid-cols-2 gap-1.5 px-1">
+					<div class="rounded-xl bg-slate-50/90 px-2.5 py-2 text-center">
+						<div class="text-sm font-extrabold text-slate-800 tabular-nums">
+							{data.pageData.all_count}
+						</div>
+						<div class="text-[10px] font-medium text-slate-400">主题帖</div>
+					</div>
+					<div class="rounded-xl bg-slate-50/90 px-2.5 py-2 text-center">
+						<div class="text-sm font-extrabold text-slate-800 tabular-nums">
+							{data.pageData.pulse.total_users}
+						</div>
+						<div class="text-[10px] font-medium text-slate-400">社团成员</div>
+					</div>
+				</div>
+
+				{#if data.pageData.pulse.active_members.length > 0}
+					<div class="mt-2.5 px-2">
+						<div class="mb-1.5 text-[10px] font-semibold text-slate-400">最近活跃社员</div>
+						<div class="flex flex-wrap items-center gap-1.5">
+							{#each data.pageData.pulse.active_members as member (member.id)}
+								<a
+									href="/user/{member.id}"
+									title="{member.username}{member.title ? ` · ${member.title}` : ''}"
+									class="rounded-full ring-2 ring-white transition hover:z-10 hover:scale-110 hover:ring-[#FF6B93]/45"
+								>
+									<UserAvatar src={member.avatar_url} name={member.username} size={26} />
+								</a>
+							{/each}
+						</div>
+					</div>
+				{/if}
+			</div>
+		{/if}
 	</aside>
 
 	<div class="min-w-0 space-y-4">

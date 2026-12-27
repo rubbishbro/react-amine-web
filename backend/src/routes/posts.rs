@@ -16,7 +16,7 @@ use crate::{
     state::AppState,
 };
 
-#[derive(Debug, Clone, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
 pub struct PostAuthorSummary {
     pub id: i32,
     pub username: String,
@@ -49,6 +49,13 @@ pub struct PostPublic {
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct CommunityPulse {
+    pub today_posts: i64,
+    pub total_users: i64,
+    pub active_members: Vec<PostAuthorSummary>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct PostPage {
     pub items: Vec<PostPublic>,
     pub total: i64,
@@ -56,6 +63,7 @@ pub struct PostPage {
     pub limit: i64,
     pub all_count: i64,
     pub category_counts: BTreeMap<String, i64>,
+    pub pulse: Option<CommunityPulse>,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -419,6 +427,7 @@ pub async fn list_posts(
 
     let mut category_counts = BTreeMap::new();
     let mut all_count = total;
+    let mut pulse = None;
     if query.author_id.is_none() {
         let grouped: Vec<(Option<String>, i64)> = sqlx::query_as(
             r#"
@@ -438,6 +447,53 @@ pub async fn list_posts(
             }
         }
         all_count = sum;
+
+        let today_posts: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM public.post WHERE is_published = TRUE AND created_at >= CURRENT_DATE",
+        )
+        .fetch_one(pool)
+        .await?;
+
+        let total_users: i64 = sqlx::query_scalar(
+            r#"SELECT COUNT(*) FROM public."user" WHERE is_active = TRUE AND is_banned = FALSE"#,
+        )
+        .fetch_one(pool)
+        .await?;
+
+        let active_members = sqlx::query_as::<_, PostAuthorSummary>(
+            r#"
+            WITH recent_activity AS (
+                SELECT author_id AS user_id, MAX(created_at) AS last_at
+                FROM public.post
+                WHERE is_published = TRUE AND author_id IS NOT NULL
+                GROUP BY author_id
+                UNION ALL
+                SELECT author_id AS user_id, MAX(created_at) AS last_at
+                FROM public.comment
+                WHERE is_deleted = FALSE
+                GROUP BY author_id
+            ),
+            ranked AS (
+                SELECT user_id, MAX(last_at) AS last_at
+                FROM recent_activity
+                GROUP BY user_id
+            )
+            SELECT u.id, u.username, u.avatar_url, u.title, u.is_superuser
+            FROM ranked r
+            JOIN public."user" u ON u.id = r.user_id
+            WHERE u.is_active = TRUE AND u.is_banned = FALSE
+            ORDER BY r.last_at DESC, u.id DESC
+            LIMIT 8
+            "#,
+        )
+        .fetch_all(pool)
+        .await?;
+
+        pulse = Some(CommunityPulse {
+            today_posts,
+            total_users,
+            active_members,
+        });
     }
 
     let page = PostPage {
@@ -447,6 +503,7 @@ pub async fn list_posts(
         limit,
         all_count,
         category_counts,
+        pulse,
     };
 
     if skip == 0 || skip < total {

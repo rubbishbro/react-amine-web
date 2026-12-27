@@ -9,6 +9,7 @@
 	import { formatExactTime, formatRelativeTime, parseServerDate } from '$lib/time';
 	import { lightbox } from '$lib/stores/lightbox.svelte';
 	import UserAvatar from '$lib/components/UserAvatar.svelte';
+	import KaomojiPicker from '$lib/components/KaomojiPicker.svelte';
 	import {
 		ApiError,
 		createComment,
@@ -34,12 +35,18 @@
 	let comments = $state<CommentWithAuthor[]>([]);
 	let liked = $state(false);
 	let favorited = $state(false);
+	type TocItem = { id: string; text: string; level: number };
+
 	let commentText = $state('');
+	let commentInputEl = $state<HTMLTextAreaElement | null>(null);
+	let commentSort = $state<'asc' | 'desc'>('asc');
 	let replyToId = $state<number | null>(null);
 	let replyText = $state('');
 	let submittingComment = $state(false);
 	let actionError = $state('');
 	let contentEl = $state<HTMLElement | null>(null);
+	let tocItems = $state<TocItem[]>([]);
+	let activeHeadingId = $state('');
 
 	let wasEdited = $derived.by(() => {
 		if (!post) return false;
@@ -51,8 +58,13 @@
 	$effect(() => {
 		const html = post?.content_html;
 		const el = contentEl;
-		if (!html || !el) return;
+		if (!html || !el) {
+			tocItems = [];
+			activeHeadingId = '';
+			return;
+		}
 		let cleanup: (() => void) | undefined;
+		let observer: IntersectionObserver | null = null;
 		let active = true;
 		void tick().then(() => {
 			if (!active) return;
@@ -60,10 +72,44 @@
 			cleanup = enhanceProseElement(el, (src, alt) => {
 				lightbox.open(src, alt);
 			});
+
+			const headings = Array.from(el.querySelectorAll<HTMLElement>('h1, h2, h3'));
+			if (headings.length >= 2) {
+				const items: TocItem[] = [];
+				headings.forEach((h, i) => {
+					const text = (h.textContent ?? '').trim();
+					if (!text) return;
+					const id = `heading-${i}`;
+					h.id = id;
+					h.classList.add('scroll-mt-24');
+					items.push({ id, text, level: Number(h.tagName.slice(1)) });
+				});
+				tocItems = items.length >= 2 ? items : [];
+				activeHeadingId = tocItems[0]?.id ?? '';
+
+				if (tocItems.length >= 2 && typeof IntersectionObserver !== 'undefined') {
+					observer = new IntersectionObserver(
+						(entries) => {
+							for (const entry of entries) {
+								if (entry.isIntersecting) {
+									activeHeadingId = entry.target.id;
+									break;
+								}
+							}
+						},
+						{ rootMargin: '-80px 0px -65% 0px', threshold: 0.1 }
+					);
+					for (const h of headings) observer.observe(h);
+				}
+			} else {
+				tocItems = [];
+				activeHeadingId = '';
+			}
 		});
 		return () => {
 			active = false;
 			cleanup?.();
+			observer?.disconnect();
 		};
 	});
 
@@ -98,6 +144,38 @@
 	});
 
 	let topLevelComments = $derived(comments.filter((c) => c.parent_id == null));
+	let numberedTopComments = $derived(
+		topLevelComments.map((comment, idx) => ({ comment, floor: idx + 1 }))
+	);
+	let displayedTopComments = $derived(
+		commentSort === 'asc' ? numberedTopComments : [...numberedTopComments].reverse()
+	);
+
+	function quoteComment(c: CommentWithAuthor, floor: number) {
+		const snippet = c.content.replace(/\s+/g, ' ').trim().slice(0, 72);
+		const quote = `> 引用 #${floor} @${c.author_name}：${snippet}${c.content.length > 72 ? '…' : ''}\n\n`;
+		commentText = commentText.trim() ? `${commentText.trimEnd()}\n\n${quote}` : quote;
+		void tick().then(() => {
+			commentInputEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+			commentInputEl?.focus();
+		});
+	}
+
+	function insertCommentKaomoji(text: string) {
+		const el = commentInputEl;
+		if (!el) {
+			commentText = `${commentText}${text}`;
+			return;
+		}
+		const start = el.selectionStart ?? commentText.length;
+		const end = el.selectionEnd ?? commentText.length;
+		commentText = commentText.slice(0, start) + text + commentText.slice(end);
+		const pos = start + text.length;
+		void tick().then(() => {
+			el.focus();
+			el.setSelectionRange(pos, pos);
+		});
+	}
 	let repliesByParent = $derived.by(() => {
 		const map = new Map<number, CommentWithAuthor[]>();
 		for (const c of comments) {
@@ -254,12 +332,39 @@
 		</a>
 	</div>
 {:else}
-	<div class="mx-auto w-full max-w-4xl space-y-6">
-		{#if actionError}
-			<div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-700">
-				{actionError}
-			</div>
-		{/if}
+	<div
+		class="mx-auto w-full {tocItems.length >= 2
+			? 'max-w-[1140px] xl:grid xl:grid-cols-[minmax(0,1fr)_224px] xl:items-start xl:gap-6'
+			: 'max-w-4xl'}"
+	>
+		<div class="min-w-0 space-y-6">
+			{#if actionError}
+				<div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-700">
+					{actionError}
+				</div>
+			{/if}
+
+			{#if tocItems.length >= 2}
+				<details class="amine-surface px-4 py-3 text-xs xl:hidden">
+					<summary class="cursor-pointer font-bold text-slate-700 select-none">
+						📑 本文目录（{tocItems.length} 节）
+					</summary>
+					<nav class="mt-2.5 space-y-1 border-t border-slate-100 pt-2">
+						{#each tocItems as item (item.id)}
+							<a
+								href="#{item.id}"
+								class="block truncate rounded-lg py-1 text-slate-600 transition hover:text-[#F04E7C] {item.level === 3
+									? 'pl-5'
+									: item.level === 2
+										? 'pl-2.5'
+										: 'pl-1 font-semibold'}"
+							>
+								{item.text}
+							</a>
+						{/each}
+					</nav>
+				</details>
+			{/if}
 
 		<!-- Editorial Post Card -->
 		<article class="amine-surface p-6 sm:p-9">
@@ -418,9 +523,33 @@
 
 		<!-- Comments Section -->
 		<section class="amine-surface space-y-5 p-6 sm:p-8">
-			<div class="flex items-center gap-2">
-				<span class="h-4 w-1 rounded-full bg-[#FF6B93]"></span>
-				<h2 class="text-base font-extrabold text-slate-800">评论区 ({comments.length})</h2>
+			<div class="flex flex-wrap items-center justify-between gap-2">
+				<div class="flex items-center gap-2">
+					<span class="h-4 w-1 rounded-full bg-[#FF6B93]"></span>
+					<h2 class="text-base font-extrabold text-slate-800">评论区 ({comments.length})</h2>
+				</div>
+				{#if topLevelComments.length >= 2}
+					<div class="inline-flex rounded-xl bg-slate-100/90 p-0.5 text-[11px] font-bold">
+						<button
+							type="button"
+							onclick={() => (commentSort = 'asc')}
+							class="cursor-pointer rounded-lg px-2.5 py-1 transition {commentSort === 'asc'
+								? 'bg-white text-[#F04E7C] shadow-2xs'
+								: 'text-slate-500 hover:text-slate-800'}"
+						>
+							正序 ↑
+						</button>
+						<button
+							type="button"
+							onclick={() => (commentSort = 'desc')}
+							class="cursor-pointer rounded-lg px-2.5 py-1 transition {commentSort === 'desc'
+								? 'bg-white text-[#F04E7C] shadow-2xs'
+								: 'text-slate-500 hover:text-slate-800'}"
+						>
+							倒序 ↓
+						</button>
+					</div>
+				{/if}
 			</div>
 
 			{#if auth.user}
@@ -432,6 +561,7 @@
 					class="space-y-3"
 				>
 					<textarea
+						bind:this={commentInputEl}
 						id="comment-input"
 						name="comment"
 						bind:value={commentText}
@@ -440,7 +570,8 @@
 						placeholder="发一条友善的评论，参与社员讨论..."
 						class="amine-input w-full rounded-2xl p-3.5 text-sm leading-relaxed"
 					></textarea>
-					<div class="flex justify-end">
+					<div class="flex items-center justify-between gap-2">
+						<KaomojiPicker onSelect={insertCommentKaomoji} />
 						<button
 							type="submit"
 							disabled={submittingComment || !commentText.trim()}
@@ -460,8 +591,8 @@
 				<p class="py-6 text-center text-xs text-slate-400">还没有评论，快来抢沙发～</p>
 			{:else}
 				<div class="divide-y divide-slate-100">
-					{#each topLevelComments as c, idx (c.id)}
-						<div id="floor-{idx + 1}" class="scroll-mt-24 space-y-2.5 py-4">
+					{#each displayedTopComments as { comment: c, floor } (c.id)}
+						<div id="floor-{floor}" class="scroll-mt-24 space-y-2.5 py-4">
 							<div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
 								<div class="flex flex-wrap items-center gap-2">
 									<UserAvatar
@@ -507,6 +638,13 @@
 									{#if auth.user}
 										<button
 											type="button"
+											onclick={() => quoteComment(c, floor)}
+											class="cursor-pointer font-medium transition hover:text-[#F04E7C]"
+										>
+											引用
+										</button>
+										<button
+											type="button"
 											onclick={() => (replyToId = replyToId === c.id ? null : c.id)}
 											class="cursor-pointer font-medium transition hover:text-[#F04E7C]"
 										>
@@ -523,10 +661,10 @@
 										</button>
 									{/if}
 									<a
-										href="#floor-{idx + 1}"
+										href="#floor-{floor}"
 										class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500 tabular-nums transition hover:bg-[#FFF0F5] hover:text-[#F04E7C]"
 									>
-										#{idx + 1}
+										#{floor}
 									</a>
 								</div>
 							</div>
@@ -621,5 +759,31 @@
 				</div>
 			{/if}
 		</section>
+		</div>
+
+		{#if tocItems.length >= 2}
+			<aside aria-label="文章目录" class="amine-surface sticky top-20 hidden p-4 xl:block">
+				<div class="mb-2.5 flex items-center gap-1.5 text-xs font-extrabold text-slate-700">
+					<span class="h-3.5 w-1 rounded-full bg-[#FF6B93]"></span>
+					<span>本文目录</span>
+				</div>
+				<nav class="space-y-1 text-xs">
+					{#each tocItems as item (item.id)}
+						<a
+							href="#{item.id}"
+							class="block truncate rounded-lg py-1 transition {item.level === 3
+								? 'pl-5'
+								: item.level === 2
+									? 'pl-2.5'
+									: 'pl-1.5 font-semibold'} {activeHeadingId === item.id
+								? 'bg-[#FFF0F5] font-bold text-[#F04E7C]'
+								: 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'}"
+						>
+							{item.text}
+						</a>
+					{/each}
+				</nav>
+			</aside>
+		{/if}
 	</div>
 {/if}
