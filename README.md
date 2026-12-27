@@ -2,14 +2,19 @@
 
 <div align="center">
 
-**辽宁省实验中学（LNSY）E=mc² 动漫社高性能社区平台**
+**辽宁省实验中学（LNSY）E=mc² 动漫社高性能全栈社区平台**
 
-线上访问 · [www.lnssy-cykj.online](https://www.lnssy-cykj.online) · [贡献指南](./CONTRIBUTING.md) · [旧版归档 (`history` 分支)](https://github.com/rubbishbro/react-amine-web/tree/history)
+[🌐 线上访问 (www.lnssy-cykj.online)](https://www.lnssy-cykj.online) · [📖 协作开发指南](./CONTRIBUTING.md) · [📦 旧版归档 (`history` 分支)](https://github.com/rubbishbro/react-amine-web/tree/history)
 
+[![CI - Backend](https://github.com/rubbishbro/react-amine-web/actions/workflows/ci-backend.yml/badge.svg?branch=main)](https://github.com/rubbishbro/react-amine-web/actions/workflows/ci-backend.yml)
+[![CI - Frontend](https://github.com/rubbishbro/react-amine-web/actions/workflows/ci-frontend.yml/badge.svg?branch=main)](https://github.com/rubbishbro/react-amine-web/actions/workflows/ci-frontend.yml)
+[![Deploy Production](https://github.com/rubbishbro/react-amine-web/actions/workflows/deploy-prod.yml/badge.svg?branch=main)](https://github.com/rubbishbro/react-amine-web/actions/workflows/deploy-prod.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
-[![Svelte 5](https://img.shields.io/badge/Svelte-5-ff3e00.svg)](https://svelte.dev/)
-[![Rust](https://img.shields.io/badge/Rust-Axum%200.8-dea584.svg)](https://github.com/tokio-rs/axum)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-14-336791.svg)](https://www.postgresql.org/)
+
+![Svelte 5](https://img.shields.io/badge/Svelte-5-ff3e00.svg)
+![Rust Axum](https://img.shields.io/badge/Rust-Axum%200.8-dea584.svg)
+![PostgreSQL 14](https://img.shields.io/badge/PostgreSQL-14-336791.svg)
+![Live2D Cubism 4](https://img.shields.io/badge/Live2D-Cubism%204-ff6b93.svg)
 
 </div>
 
@@ -17,35 +22,63 @@
 
 ## 📖 项目简介
 
-本项目由 **辽宁省实验中学 E=mc² 动漫社** 同学共同开发与维护，服务于社团日常番剧讨论、同人创作、活动发布、即时私信与个人主页展示。
+本项目由 **辽宁省实验中学 E=mc² 动漫社** 同学共同开发与维护，服务于社团日常番剧讨论、同人创作、活动发布、即时私信、个人主页展示与 AI 看板娘互动。
 
-V2 使用 SvelteKit 和 Rust Axum，前端静态页面、API 和公开媒体通过同一域名提供服务。旧版 React 与 FastAPI 项目保留在 [`history` 分支](https://github.com/rubbishbro/react-amine-web/tree/history)。
+**v2 架构全面重构**（由原 React + FastAPI 跨源部署升级为 **Svelte 5 + Rust Axum 同源全栈**），针对 **2C4G 轻量香港 VPS** 做了从边缘缓存到进程内存的全链路性能优化。旧版 React + FastAPI 代码及完整提交记录归档在 [`history` 分支](https://github.com/rubbishbro/react-amine-web/tree/history)。
 
-### 功能与入口
+### ⚡ 实测性能指标（2C4G 香港 VPS · Cloudflare 代理）
 
-| 页面 | 可用功能 |
-| --- | --- |
-| 社区首页 `/` | 「最新」展示最近发布的 3 篇帖子，「今日新番」按北京时间展示最多 6 部作品。两栏独立加载，右上角的「跳转至详情」分别打开帖子列表和季度新番。 |
-| 帖子 `/posts` | 按板块筛选，置顶优先，每页 12 篇。支持上一页、下一页和页码跳转。查看详情后可以返回原来的分类和页码。 |
-| 搜索 `/search` | 按关键词或 `#标签` 搜索帖子。帖子和用户分别分页，每页 12 篇帖子、6 位用户。 |
-| 季度新番 `/anime` | 按星期查看放送表。优先使用 [Animecat](https://daily.animecat.top/open-api)，失败时尝试 [Bangumi](https://github.com/bangumi/api)。后端代理并缓存海报，缺图时显示占位内容。 |
-| 个人主页与档案 `/user/{id}`、`/profile` | 主页统计全部已发布帖子。学校和班级不公开。更换邮箱需要当前密码和新旧邮箱的验证码，成功后所有设备需重新登录。 |
-| 发帖 `/editor` | 支持 Markdown 预览、图片和音视频附件，单个文件最大 10 MiB。服务器对 JPEG 和 PNG 尝试 WebP 转码，转码后体积增大时保留原图。 |
-| 私信 `/messages` | 支持 WebSocket 实时消息和撤回。先显示最近 50 条消息，可手动加载更早记录。仅当页面可见且消息出现在屏幕内时标为已读。 |
-| 管理后台 `/admin` | 管理员可选择预设或自定义公网 HTTPS 服务商，设置站娘名称、模型、API 密钥和回复上限，测试连接、停用或恢复服务器默认配置。 |
+| 指标 | 实测表现 | 实现手段 |
+| --- | --- | --- |
+| **前端入口 JS 体积** | **2.8 KB gzip**（CI 红线 ≤ 65 KB） | Svelte 5 静态编译 + Live2D / PixiJS 动态懒加载拆分 |
+| **Rust 后端常驻内存** | **~10 MB RSS** | 静态 musl 单二进制 + Tokio 异步运行时 |
+| **热接口响应延迟** | **< 2 ms** | Moka 进程内 TTL 缓存 + PostgreSQL 索引优化 |
+| **二次访问热缓存** | 整页 **9.8 KB** · FCP **548 ms** · Live2D **231 ms** | Nginx `gzip_static` + Brotli 预压缩 + 30d/1y `immutable` 缓存 |
+| **首次空缓存冷加载** | 整页 **1.61 MB**（优化前 7.77 MB，**-79.3%**） | 番剧封面后端缩放压缩（-87.9%）+ Live2D WebP 贴图（-69%）+ 并发预加载 + Cloudflare Cache Rule |
 
 ---
 
-## 🛠️ 技术栈
+## ✨ 功能与页面一览
+
+| 页面 / 模块 | 核心功能 |
+| --- | --- |
+| **社区首页 `/`** | 「最新」展示最近发布的 3 篇帖子，「今日新番」按北京时间展示最多 6 部作品；两栏独立加载，支持一键进入完整列表与番剧表。 |
+| **帖子列表 `/posts`** | 支持 8 大社团板块筛选、置顶优先与分页跳转（每页 12 篇）；查看帖子详情后返回保留原分类与页码。 |
+| **帖子详情与发布 `/post/{id}`、`/editor`** | 后端 `pulldown-cmark` + `ammonia` 预渲染安全 HTML（防 XSS）；支持 Markdown 实时预览、拖拽上传图片与音视频（≤ 10 MiB，自动 WebP 转码）、0ms 乐观更新点赞收藏与嵌套评论回复。 |
+| **季度新番 `/anime`** | 按星期秒切高清放送表，优先 [Animecat](https://daily.animecat.top/open-api) 并自动降级 [Bangumi](https://github.com/bangumi/api)；后端代理并压缩缓存海报（640×900 高清 JPEG q84），前端自动识别横版海报防裁切。 |
+| **东方 Live2D 交互站娘** | 支持 **博丽灵梦、雾雨魔理沙、芙兰朵露** 三角色秒切；接入 OpenAI 兼容大模型（默认 DeepSeek）通过原生 `[mood:...][motion:...]` 协议零开销驱动 8 套表情、动作组与 `ParamMouthOpenY` 口型同步；支持鼠标眼神跟随、点击头/身互动台词、桌面端左侧并排对话坞与移动端按需唤醒。 |
+| **个人主页与档案 `/user/{id}`、`/profile`** | 展示头图、头像、自定义头衔、5 栏统计、Markdown 个人简介（自动识别外链）、关注列表与近期动态；学校/班级仅对本人及管理员可见；支持头像/头图 WebP 上传与双邮箱验证码安全换绑。 |
+| **全局搜索 `/search`** | 支持关键词及 `#标签` 搜索，帖子（每页 12 篇）与用户（每页 6 人）独立分页并直达个人主页。 |
+| **实时私信与通知 `/messages`、`/notifications`** | 基于 Tokio Hub 与 60s 一次性 Ticket 的 WebSocket 实时私信（支持撤回、按屏可见标记已读、分页加载历史记录），以及站内互动通知与社团公告。 |
+| **社团介绍与管理 `/about`、`/admin`** | 完整保留社团十余年故事与部门卡片展示；`/admin` 提供用户筛选、头衔设置、禁言/封禁与全站公告管理（站娘加密配置接口 `/api/v1/admin/mascot` 保留在后端，供后续独立管理面板接入）。 |
+
+---
+
+## 🏗️ 系统架构与技术栈
+
+```text
+Browser (HTTP/3 + View Transitions + Lazy Live2D WebGL)
+   │
+   ▼
+Cloudflare Edge (HTTP/3 · Brotli · /live2d/* & /_app/immutable/* Edge Cache)
+   │
+   ▼
+HK VPS Nginx (HTTP/2 · gzip_static · Static SPA & /live2d/ & /static/uploads/)
+   │
+   ▼
+Rust Axum Server (127.0.0.1:8080 · ~10 MB RSS · Moka Cache · WebSocket DM Hub)
+   ├── PostgreSQL 14 (SQLx Migrations · 社区核心数据)
+   ├── Redis 7 (刷新令牌轮换 / 重放检测 / 限流 / 一次性 WS Ticket)
+   └── DeepSeek / Bangumi / Animecat Upstream APIs
+```
 
 | 层级 | 技术选型 |
 | --- | --- |
-| **前端** | Svelte 5 + SvelteKit（TypeScript、`adapter-static`）、Tailwind CSS v4、`openapi-typescript` |
+| **前端** | Svelte 5 + SvelteKit（TypeScript、`adapter-static`）、Tailwind CSS v4、`openapi-typescript`、PixiJS v7 + `pixi-live2d-display`（异步按需加载） |
 | **后端** | Rust（Axum 0.8 + Tokio + SQLx + Moka + `utoipa` OpenAPI + `pulldown-cmark` + `ammonia` + `image`） |
-| **账号与会话** | Argon2id 密码哈希、旧 bcrypt 哈希升级、HttpOnly Cookie、刷新令牌轮换与重放检测、CSRF 防护 |
-| **数据与缓存** | PostgreSQL 14 + Redis 7 + 进程内 Moka TTL 缓存 |
-| **边缘与部署** | Cloudflare（HTTP/3 + Brotli）→ Nginx（HTTP/2 + `gzip_static`）→ systemd 单静态 musl 二进制 |
-| **CI / CD** | GitHub Actions（前后端自动检测、OpenAPI 同步校验、首屏包体积门禁、musl 构建、版本切换与健康检查） |
+| **账号安全** | Argon2id（自动平滑升级旧 bcrypt 哈希）、HttpOnly Cookie 双令牌轮换 + 重放检测、CSRF 双重提交校验、Redis 登录与验证码限流 |
+| **边缘与部署** | Cloudflare → Nginx → systemd 单静态 `x86_64-unknown-linux-musl` 二进制 + 原子软链切换与健康检查自动回滚 |
+| **CI / CD** | GitHub Actions（`rustfmt` + `clippy -D warnings` + 单元/集成测试 + OpenAPI 同步门禁 + `svelte-check` + 65 KB 入口包预算 + `Production` 自动部署） |
 
 ---
 
@@ -55,63 +88,66 @@ V2 使用 SvelteKit 和 Rust Axum，前端静态页面、API 和公开媒体通�
 react-amine-web/
 ├── backend/              # Rust 后端服务（Axum + SQLx + utoipa）
 │   ├── src/
-│   │   ├── routes/       # 认证、帖子、评论、私信、新番、站娘和管理等路由
+│   │   ├── routes/       # 认证、用户、关系、帖子、评论、互动、私信、新番、站娘、管理等路由
 │   │   └── bin/          # export-openapi 类型导出工具
-│   ├── migrations/       # PostgreSQL 迁移脚本
+│   ├── migrations/       # PostgreSQL SQL 迁移脚本
+│   ├── tests/            # 后端集成测试
 │   └── Cargo.toml
 ├── frontend/             # Svelte 5 + SvelteKit 前端应用
 │   ├── src/
-│   │   ├── routes/       # 首页、新番、社团介绍、个人主页、帖子、编辑器、私信、管理后台等
-│   │   └── lib/          # 自动生成的 OpenAPI 客户端类型、状态管理与组件
+│   │   ├── routes/       # 全站页面路由（首页、帖子、新番、个人主页、编辑器、私信、管理后台等）
+│   │   └── lib/          # 自动生成的 OpenAPI 客户端、状态管理、Live2D 引擎与公共组件
 │   └── package.json
 ├── deploy/               # Nginx / Caddy 网关与 systemd 生产服务配置
 ├── .github/              # GitHub Actions CI/CD 工作流、CODEOWNERS 与 PR 模板
-├── CONTRIBUTING.md       # 协作开发与 PR 规范
+├── CONTRIBUTING.md       # 本地开发、测试、规范与部署详解
 └── LICENSE               # MIT License
 ```
+
+> Live2D 运行时与三角色静态模型文件（`core/`、`reimu/`、`marisa/`、`flandre/`）不进入 Git 仓库，生产环境托管于 VPS `/opt/amine-web/shared/live2d/` 并经 Nginx + Cloudflare 边缘缓存分发。
 
 ---
 
 ## 🚀 本地快速开始
 
-准备 Node.js 22+、pnpm 12、Rust stable 和 PostgreSQL 14+。开发环境可使用内存会话，生产环境需要 Redis。详细的 [本地开发和测试步骤](./CONTRIBUTING.md) 包含 Windows PowerShell 命令。
+前置环境：**Node.js ≥ 22**、**pnpm 12**、**Rust stable**、**PostgreSQL 14+**（本地开发 Redis 可选，生产环境必需）。详细步骤（含 Windows PowerShell 命令、SMTP 与集成测试配置）请参阅 [CONTRIBUTING.md](./CONTRIBUTING.md)。
 
-1. 创建独立的本地 PostgreSQL 数据库。首次运行时，将 [`backend/.env.example`](./backend/.env.example) 复制为 `backend/.env`，填写 `DATABASE_URL` 并替换示例密钥。未启动 Redis 时，把对应行改为 `REDIS_URL=`。
-2. 在仓库根目录打开两个终端，分别启动后端和前端。后端启动时会自动运行数据库迁移。
-
-**终端一 · 后端**
+1. 创建独立的本地 PostgreSQL 数据库，复制 [`backend/.env.example`](./backend/.env.example) 为 `backend/.env` 并填写 `DATABASE_URL` 与随机密钥（本地无 Redis 时留空 `REDIS_URL=`）。
+2. 在两个终端中分别启动后端与前端（后端启动会自动执行数据库迁移）：
 
 ```bash
+# 终端一 · 启动 Rust 后端
 cd backend
 cargo run --bin amine-server
-```
 
-**终端二 · 前端**
-
-```bash
+# 终端二 · 启动 SvelteKit 前端
 cd frontend
 pnpm install --frozen-lockfile
 pnpm dev --host 127.0.0.1
 ```
 
-访问 [本地首页](http://127.0.0.1:5173/)。如无法加载帖子，打开 [后端健康检查](http://127.0.0.1:8080/api/v1/health) 并确认 `db_connected` 为 `true`。
+访问 `http://127.0.0.1:5173/`（后端健康检查：`http://127.0.0.1:8080/api/v1/health`）。修改后端接口后，运行以下两条命令同步 OpenAPI 与前端 TypeScript 类型：
 
-未配置 SMTP 时，本地开发可开启 `EMAIL_CODE_DEBUG=true`，直接在页面查看验证码。生产环境禁用调试码，注册、找回密码和邮箱换绑需要可用的 SMTP 服务。
+```bash
+cd backend && cargo run --bin export-openapi -- ../frontend/src/lib/api/openapi.json
+cd ../frontend && pnpm gen:api
+```
 
-## 发布与维护
+---
 
-[生产部署工作流](./.github/workflows/deploy-prod.yml) 监听 `main` 上的前端、后端、部署目录和工作流自身的变更，也支持手动触发。仅推送功能分支或只修改 Markdown 文档不会自动部署。
+## 🔄 发布与维护
 
-[开发指南](./CONTRIBUTING.md) 说明了站娘密钥管理、邮件配置、数据库迁移、接口类型生成及提交前检查。
+- [`deploy-prod.yml`](./.github/workflows/deploy-prod.yml) 绑定 GitHub `Production` 环境，监听 `main` 分支中 `backend/`、`frontend/`、`deploy/` 或工作流自身的变更自动编译 musl 静态二进制与预压缩前端，通过 rsync 原子切换并校验 `/api/v1/health`（失败自动回滚）。
+- 仅修改 Markdown 文档或推送功能分支不会触发生产发布。
 
 ---
 
 ## 👥 开发团队
 
-- [@rubbishbro](https://github.com/rubbishbro) - 项目负责人 / 架构与后端开发
-- [@Lilizi-ovo](https://github.com/Lilizi-ovo) - 前端开发
+- [@rubbishbro](https://github.com/rubbishbro) - 项目负责人 / 架构与全栈开发
+- [@Lilizi-ovo](https://github.com/Lilizi-ovo) - 全栈与前端开发
 - [@kondaidaidaisuki-dot](https://github.com/kondaidaidaisuki-dot) - 前端开发
-- 感谢历届 E=mc² 动漫社成员（warma 等）的内容与建议支持
+- 感谢历届 E=mc² 动漫社成员（warma 等）的内容贡献与建议支持
 
 ## 📝 参与贡献
 

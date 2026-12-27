@@ -85,9 +85,9 @@ cd ../frontend
 pnpm gen:api
 ```
 
-### 2.5 站娘 API 配置
+### 2.5 站娘 API 与 Live2D 资源配置
 
-管理员登录后打开 `/admin` 的「站娘 API 设置」，选择兼容 OpenAI Chat Completions 的服务，填写模型 ID、API Key、站娘名称和回复上限。「测试连接」会发送一条简短的真实请求，可能计费，不会保存配置。保存后下一次对话就会使用新设置。
+后端保留了完整的加密站娘配置接口（`GET/PUT/DELETE /api/v1/admin/mascot` 与 `POST /api/v1/admin/mascot/test`），供后续独立管理面板接入；当前生产环境优先通过 VPS `/opt/amine-web/shared/.env` 中的 `LLM_*` 环境变量配置模型（如 `deepseek-flash`）。Live2D 静态模型与 Cubism Core 运行时存放在 VPS `/opt/amine-web/shared/live2d/`（不提交进 Git 仓库），由 Nginx `/live2d/` 与 Cloudflare Cache Rule 缓存分发。
 
 - 首次上线时，后端启动会自动运行数据库迁移。没有在线配置时，站娘沿用服务器的 `LLM_*` 环境变量。
 - 建议在首次在线保存前为 `MASCOT_CONFIG_KEY` 设置 32 个随机字节的十六进制编码（64 个字符），可用 `openssl rand -hex 32` 生成。密钥只放在后端环境中，所有实例使用同一值。未设置时会从至少 32 字节且非示例值的 `JWT_SECRET` 派生加密密钥。更换加密密钥或用于派生的密钥后，需重新填写服务商 API Key。
