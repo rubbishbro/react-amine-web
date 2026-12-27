@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import {
 		ApiError,
 		createPost,
@@ -58,6 +59,11 @@
 			tagsInput = initialPost.tags.join(', ');
 			isPublished = initialPost.is_published;
 			initializedForId = initialPost.id;
+		} else if (!initialPost && initializedForId === null) {
+			const preset = page.url.searchParams.get('category')?.trim();
+			if (preset && categories.some((c) => c.key === preset)) {
+				category = preset;
+			}
 		}
 	});
 
