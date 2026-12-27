@@ -170,7 +170,7 @@
 			{/if}
 		</div>
 
-		{#if auth.user && notifications.length > 0}
+		{#if auth.user}
 			<div class="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="筛选消息类型">
 				{#each FILTER_TABS as tab (tab.key)}
 					<button
@@ -199,9 +199,13 @@
 			<div class="amine-surface p-10 text-center text-sm text-slate-400">正在加载通知...</div>
 		{:else if filteredNotifications.length === 0}
 			<div class="amine-surface border-dashed p-10 text-center text-sm text-slate-400">
-				{activeFilter === 'unread'
-					? '所有通知都已读完啦～'
-					: '该分类下暂时没有消息通知。'}
+				{#if notifications.length === 0}
+					暂时还没有互动通知，去论坛逛逛吧～
+				{:else if activeFilter === 'unread'}
+					所有通知都已读完啦～
+				{:else}
+					该分类下暂时没有消息通知。
+				{/if}
 			</div>
 		{:else}
 			<div class="amine-surface overflow-hidden divide-y divide-slate-100">
