@@ -5,6 +5,7 @@
 	import { navigating, page } from '$app/state';
 	import MascotWidget from '$lib/components/MascotWidget.svelte';
 	import BackToTop from '$lib/components/BackToTop.svelte';
+	import ImageLightbox from '$lib/components/ImageLightbox.svelte';
 	import { auth } from '$lib/stores/auth.svelte';
 
 	let { children } = $props();
@@ -279,4 +280,5 @@
 
 	<BackToTop />
 	<MascotWidget />
+	<ImageLightbox />
 </div>

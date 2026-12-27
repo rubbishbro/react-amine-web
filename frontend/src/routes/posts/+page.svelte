@@ -6,19 +6,11 @@
 	import { ALL_BOARD, CATEGORIES, getBoardMeta } from '$lib/config/categories';
 	import Pagination from '$lib/components/Pagination.svelte';
 	import PostGrid from '$lib/components/PostGrid.svelte';
+	import UserAvatar from '$lib/components/UserAvatar.svelte';
 	import { postLink } from '$lib/pagination';
 	import { formatExactTime, formatRelativeTime } from '$lib/time';
 
 	const VIEW_STORAGE_KEY = 'amine_forum_view';
-	const AVATAR_PALETTE = [
-		'#f43f5e',
-		'#8b5cf6',
-		'#0ea5e9',
-		'#10b981',
-		'#f59e0b',
-		'#ec4899',
-		'#6366f1'
-	];
 
 	const SORT_OPTIONS: Array<{ key: ForumSort; label: string; icon: string }> = [
 		{ key: 'active', label: '最新回复', icon: '💬' },
@@ -103,14 +95,6 @@
 
 	function authorDisplayName(post: { author?: { username?: string | null } | null }): string {
 		return post.author?.username ?? '匿名社员';
-	}
-
-	function avatarBg(name: string): string {
-		let hash = 0;
-		for (let i = 0; i < name.length; i++) {
-			hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
-		}
-		return AVATAR_PALETTE[hash % AVATAR_PALETTE.length];
 	}
 
 	function setViewMode(mode: 'list' | 'card') {
@@ -407,25 +391,12 @@
 										href={postLink(post.id, page.url)}
 										class="thread-row group grid grid-cols-[40px_1fr] items-center gap-3.5 border-b border-slate-100 border-l-[3px] border-l-transparent px-4 py-3.5 transition-colors duration-150 last:border-b-0 sm:grid-cols-[42px_1fr_auto] sm:px-5 sm:py-4"
 									>
-										<div class="h-10 w-10 shrink-0 overflow-hidden rounded-full shadow-xs">
-											{#if post.author?.avatar_url}
-												<img
-													src={post.author.avatar_url}
-													alt={authorDisplayName(post)}
-													width="40"
-													height="40"
-													loading="lazy"
-													class="h-full w-full object-cover"
-												/>
-											{:else}
-												<div
-													style="background:{avatarBg(authorDisplayName(post))}"
-													class="flex h-full w-full items-center justify-center text-sm font-extrabold text-white"
-												>
-													{authorDisplayName(post).slice(0, 1).toUpperCase()}
-												</div>
-											{/if}
-										</div>
+										<UserAvatar
+											src={post.author?.avatar_url}
+											name={authorDisplayName(post)}
+											size={40}
+											className="shadow-xs"
+										/>
 
 										<div class="min-w-0">
 											<div class="flex flex-wrap items-center gap-1.5">
@@ -473,23 +444,11 @@
 														title="最新回复：{formatExactTime(post.last_reply_at)}"
 														class="inline-flex items-center gap-1 rounded-full bg-slate-100/90 px-2 py-0.5 text-[10px] font-medium text-slate-500"
 													>
-														{#if post.last_replier.avatar_url}
-															<img
-																src={post.last_replier.avatar_url}
-																alt=""
-																width="14"
-																height="14"
-																loading="lazy"
-																class="h-3.5 w-3.5 rounded-full object-cover"
-															/>
-														{:else}
-															<span
-																style="background:{avatarBg(post.last_replier.username)}"
-																class="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full text-[8px] font-bold text-white"
-															>
-																{post.last_replier.username.slice(0, 1).toUpperCase()}
-															</span>
-														{/if}
+														<UserAvatar
+															src={post.last_replier.avatar_url}
+															name={post.last_replier.username}
+															size={15}
+														/>
 														<span class="max-w-20 truncate font-semibold text-slate-600">
 															{post.last_replier.username}
 														</span>

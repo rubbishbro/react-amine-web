@@ -7,6 +7,8 @@
 	import { renderMathInElement } from '$lib/markdown/renderMath';
 	import { enhanceProseElement } from '$lib/markdown/enhanceProse';
 	import { formatExactTime, formatRelativeTime, parseServerDate } from '$lib/time';
+	import { lightbox } from '$lib/stores/lightbox.svelte';
+	import UserAvatar from '$lib/components/UserAvatar.svelte';
 	import {
 		ApiError,
 		createComment,
@@ -38,7 +40,6 @@
 	let submittingComment = $state(false);
 	let actionError = $state('');
 	let contentEl = $state<HTMLElement | null>(null);
-	let lightbox = $state<{ src: string; alt: string } | null>(null);
 
 	let wasEdited = $derived.by(() => {
 		if (!post) return false;
@@ -57,22 +58,13 @@
 			if (!active) return;
 			void renderMathInElement(el);
 			cleanup = enhanceProseElement(el, (src, alt) => {
-				lightbox = { src, alt };
+				lightbox.open(src, alt);
 			});
 		});
 		return () => {
 			active = false;
 			cleanup?.();
 		};
-	});
-
-	$effect(() => {
-		if (!lightbox) return;
-		const onKey = (e: KeyboardEvent) => {
-			if (e.key === 'Escape') lightbox = null;
-		};
-		window.addEventListener('keydown', onKey);
-		return () => window.removeEventListener('keydown', onKey);
 	});
 
 	// Only count a real view when the user actually navigates onto the page (not on hover preload)
@@ -339,19 +331,12 @@
 							href="/user/{post.author.id}"
 							class="group inline-flex items-center gap-2 font-semibold text-slate-700 transition hover:text-[#F04E7C]"
 						>
-							{#if post.author.avatar_url}
-								<img
-									src={post.author.avatar_url}
-									alt={post.author.username}
-									width="24"
-									height="24"
-									class="h-6 w-6 rounded-full object-cover ring-1 ring-slate-200"
-								/>
-							{:else}
-								<span class="inline-flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-[#FF7399] to-[#F04E7C] text-[11px] font-bold text-white">
-									{post.author.username.slice(0, 1).toUpperCase()}
-								</span>
-							{/if}
+							<UserAvatar
+								src={post.author.avatar_url}
+								name={post.author.username}
+								size={24}
+								className="ring-1 ring-slate-200"
+							/>
 							<span>{post.author.username}</span>
 						</a>
 						{#if post.author.is_superuser}
@@ -479,20 +464,12 @@
 						<div id="floor-{idx + 1}" class="scroll-mt-24 space-y-2.5 py-4">
 							<div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
 								<div class="flex flex-wrap items-center gap-2">
-									{#if c.author_avatar}
-										<img
-											src={c.author_avatar}
-											alt={c.author_name}
-											width="28"
-											height="28"
-											loading="lazy"
-											class="h-7 w-7 rounded-full object-cover ring-1 ring-slate-200"
-										/>
-									{:else}
-										<span class="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#FFF0F5] text-[11px] font-bold text-[#F04E7C]">
-											{c.author_name.slice(0, 1).toUpperCase()}
-										</span>
-									{/if}
+									<UserAvatar
+										src={c.author_avatar}
+										name={c.author_name}
+										size={28}
+										className="ring-1 ring-slate-200"
+									/>
 									<a
 										href="/user/{c.author_id}"
 										class="font-bold text-slate-800 hover:text-[#F04E7C]"
@@ -589,16 +566,7 @@
 										<div class="space-y-1 rounded-xl bg-slate-50/90 px-3.5 py-2.5 text-xs">
 											<div class="flex flex-wrap items-center justify-between gap-2 text-slate-500">
 												<div class="flex flex-wrap items-center gap-1.5">
-													{#if r.author_avatar}
-														<img
-															src={r.author_avatar}
-															alt={r.author_name}
-															width="20"
-															height="20"
-															loading="lazy"
-															class="h-5 w-5 rounded-full object-cover"
-														/>
-													{/if}
+													<UserAvatar src={r.author_avatar} name={r.author_name} size={20} />
 													<a
 														href="/user/{r.author_id}"
 														class="font-bold text-slate-700 hover:text-[#F04E7C]"
@@ -654,47 +622,4 @@
 			{/if}
 		</section>
 	</div>
-
-	{#if lightbox}
-		<div
-			role="dialog"
-			aria-modal="true"
-			aria-label="图片放大预览"
-			tabindex="-1"
-			onclick={(e) => {
-				if (e.target === e.currentTarget) lightbox = null;
-			}}
-			onkeydown={(e) => {
-				if (e.key === 'Escape') lightbox = null;
-			}}
-			class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950/85 p-4 backdrop-blur-xs"
-		>
-			<div class="mb-3 flex w-full max-w-5xl items-center justify-between text-xs text-white/85">
-				<span class="truncate pr-4 font-medium">{lightbox.alt}</span>
-				<div class="flex shrink-0 items-center gap-2">
-					<a
-						href={lightbox.src}
-						target="_blank"
-						rel="noopener noreferrer"
-						class="rounded-full bg-white/15 px-3 py-1 font-semibold transition hover:bg-white/25"
-					>
-						新窗口查看原图 ↗
-					</a>
-					<button
-						type="button"
-						onclick={() => (lightbox = null)}
-						class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/15 text-sm font-bold transition hover:bg-white/30"
-						aria-label="关闭预览"
-					>
-						✕
-					</button>
-				</div>
-			</div>
-			<img
-				src={lightbox.src}
-				alt={lightbox.alt}
-				class="max-h-[82vh] max-w-[92vw] rounded-2xl object-contain shadow-2xl"
-			/>
-		</div>
-	{/if}
 {/if}
