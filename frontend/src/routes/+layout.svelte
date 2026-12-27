@@ -4,6 +4,7 @@
 	import { afterNavigate, goto, onNavigate } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import MascotWidget from '$lib/components/MascotWidget.svelte';
+	import BackToTop from '$lib/components/BackToTop.svelte';
 	import { auth } from '$lib/stores/auth.svelte';
 
 	let { children } = $props();
@@ -276,5 +277,6 @@
 		</footer>
 	</div>
 
+	<BackToTop />
 	<MascotWidget />
 </div>

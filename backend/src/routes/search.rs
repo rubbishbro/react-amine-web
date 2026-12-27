@@ -111,7 +111,13 @@ async fn query_posts(
                p.views, p.likes_count, p.favorites_count, p.comments_count,
                p.created_at, p.updated_at, u.id AS author_id,
                u.username AS author_username, u.avatar_url AS author_avatar_url,
-               u.title AS author_title, u.is_superuser AS author_is_superuser
+               u.title AS author_title, u.is_superuser AS author_is_superuser,
+               NULL::timestamp AS last_reply_at,
+               NULL::int AS last_replier_id,
+               NULL::text AS last_replier_username,
+               NULL::text AS last_replier_avatar_url,
+               NULL::text AS last_replier_title,
+               NULL::bool AS last_replier_is_superuser
         FROM public.post p
         LEFT JOIN public."user" u ON u.id = p.author_id
         WHERE p.is_published AND {predicate}

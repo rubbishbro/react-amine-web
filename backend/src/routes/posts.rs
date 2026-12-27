@@ -6,7 +6,7 @@ use axum::{
 use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 use utoipa::{IntoParams, ToSchema};
 
 use crate::{
@@ -44,6 +44,8 @@ pub struct PostPublic {
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
     pub author: Option<PostAuthorSummary>,
+    pub last_reply_at: Option<NaiveDateTime>,
+    pub last_replier: Option<PostAuthorSummary>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -52,6 +54,8 @@ pub struct PostPage {
     pub total: i64,
     pub skip: i64,
     pub limit: i64,
+    pub all_count: i64,
+    pub category_counts: BTreeMap<String, i64>,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -65,6 +69,8 @@ pub struct ListPostsQuery {
     /// Sort strictly by publication date instead of prioritizing pinned posts.
     #[serde(default)]
     pub latest: bool,
+    /// Sort order: "active" (latest reply bump), "latest" (newest published), or "hot".
+    pub sort: Option<String>,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -136,6 +142,12 @@ pub(crate) struct PostFeedRow {
     pub author_avatar_url: Option<String>,
     pub author_title: Option<String>,
     pub author_is_superuser: Option<bool>,
+    pub last_reply_at: Option<NaiveDateTime>,
+    pub last_replier_id: Option<i32>,
+    pub last_replier_username: Option<String>,
+    pub last_replier_avatar_url: Option<String>,
+    pub last_replier_title: Option<String>,
+    pub last_replier_is_superuser: Option<bool>,
 }
 
 impl From<PostFeedRow> for PostPublic {
@@ -152,6 +164,16 @@ impl From<PostFeedRow> for PostPublic {
                 avatar_url: row.author_avatar_url,
                 title: row.author_title,
                 is_superuser: row.author_is_superuser.unwrap_or(false),
+            }),
+            _ => None,
+        };
+        let last_replier = match (row.last_replier_id, row.last_replier_username) {
+            (Some(id), Some(username)) => Some(PostAuthorSummary {
+                id,
+                username,
+                avatar_url: row.last_replier_avatar_url,
+                title: row.last_replier_title,
+                is_superuser: row.last_replier_is_superuser.unwrap_or(false),
             }),
             _ => None,
         };
@@ -173,6 +195,8 @@ impl From<PostFeedRow> for PostPublic {
             created_at: row.created_at,
             updated_at: row.updated_at,
             author,
+            last_reply_at: row.last_reply_at,
+            last_replier,
         }
     }
 }
@@ -206,9 +230,29 @@ async fn fetch_post_public(
             u.username AS author_username,
             u.avatar_url AS author_avatar_url,
             u.title AS author_title,
-            u.is_superuser AS author_is_superuser
+            u.is_superuser AS author_is_superuser,
+            lr.last_reply_at,
+            lr.last_replier_id,
+            lr.last_replier_username,
+            lr.last_replier_avatar_url,
+            lr.last_replier_title,
+            lr.last_replier_is_superuser
         FROM public.post p
         LEFT JOIN public."user" u ON u.id = p.author_id
+        LEFT JOIN LATERAL (
+            SELECT
+                c.created_at AS last_reply_at,
+                ru.id AS last_replier_id,
+                ru.username AS last_replier_username,
+                ru.avatar_url AS last_replier_avatar_url,
+                ru.title AS last_replier_title,
+                ru.is_superuser AS last_replier_is_superuser
+            FROM public.comment c
+            LEFT JOIN public."user" ru ON ru.id = c.author_id
+            WHERE c.post_id = p.id AND c.is_deleted = FALSE
+            ORDER BY c.created_at DESC, c.id DESC
+            LIMIT 1
+        ) lr ON TRUE
         WHERE p.id = $1
         "#,
     )
@@ -261,13 +305,24 @@ pub async fn list_posts(
         .filter(|s| !s.is_empty())
         .map(ToOwned::to_owned);
 
+    let sort_mode = if query.latest {
+        "latest"
+    } else {
+        match query.sort.as_deref().map(str::trim) {
+            Some("active") => "active",
+            Some("hot") => "hot",
+            _ => "latest",
+        }
+    };
+
     let cache_key = format!(
-        "feed:{}:{}:{}:{:?}:{}",
+        "feed:{}:{}:{}:{:?}:{}:{}",
         skip,
         limit,
         category.as_deref().unwrap_or(""),
         query.author_id,
-        query.latest
+        query.latest,
+        sort_mode
     );
     if let Some(cached) = state.feed_cache.get(&cache_key).await {
         return Ok(Json((*cached).clone()));
@@ -278,7 +333,26 @@ pub async fn list_posts(
         .as_ref()
         .ok_or_else(|| AppError::Internal("Database pool is not initialized".into()))?;
 
-    let rows = sqlx::query_as::<_, PostFeedRow>(
+    let order_clause = match sort_mode {
+        "active" => {
+            "CASE WHEN NOT $5 THEN p.is_pinned END DESC, \
+             CASE WHEN NOT $5 THEN p.pinned_at END DESC NULLS LAST, \
+             COALESCE(lr.last_reply_at, p.created_at) DESC, p.id DESC"
+        }
+        "hot" => {
+            "CASE WHEN NOT $5 THEN p.is_pinned END DESC, \
+             CASE WHEN NOT $5 THEN p.pinned_at END DESC NULLS LAST, \
+             (p.comments_count * 4 + p.likes_count * 2 + p.favorites_count * 2 + LEAST(p.views / 15, 30)) DESC, \
+             COALESCE(lr.last_reply_at, p.created_at) DESC, p.id DESC"
+        }
+        _ => {
+            "CASE WHEN NOT $5 THEN p.is_pinned END DESC, \
+             CASE WHEN NOT $5 THEN p.pinned_at END DESC NULLS LAST, \
+             p.created_at DESC, p.id DESC"
+        }
+    };
+
+    let sql = format!(
         r#"
         SELECT
             p.id, p.title, p.summary, p.content, p.content_html,
@@ -289,25 +363,45 @@ pub async fn list_posts(
             u.username AS author_username,
             u.avatar_url AS author_avatar_url,
             u.title AS author_title,
-            u.is_superuser AS author_is_superuser
+            u.is_superuser AS author_is_superuser,
+            lr.last_reply_at,
+            lr.last_replier_id,
+            lr.last_replier_username,
+            lr.last_replier_avatar_url,
+            lr.last_replier_title,
+            lr.last_replier_is_superuser
         FROM public.post p
         LEFT JOIN public."user" u ON u.id = p.author_id
+        LEFT JOIN LATERAL (
+            SELECT
+                c.created_at AS last_reply_at,
+                ru.id AS last_replier_id,
+                ru.username AS last_replier_username,
+                ru.avatar_url AS last_replier_avatar_url,
+                ru.title AS last_replier_title,
+                ru.is_superuser AS last_replier_is_superuser
+            FROM public.comment c
+            LEFT JOIN public."user" ru ON ru.id = c.author_id
+            WHERE c.post_id = p.id AND c.is_deleted = FALSE
+            ORDER BY c.created_at DESC, c.id DESC
+            LIMIT 1
+        ) lr ON TRUE
         WHERE p.is_published = TRUE
           AND ($1::text IS NULL OR p.category = $1)
           AND ($2::int IS NULL OR p.author_id = $2)
-        ORDER BY CASE WHEN NOT $5 THEN p.is_pinned END DESC,
-                 CASE WHEN NOT $5 THEN p.pinned_at END DESC NULLS LAST,
-                 p.created_at DESC, p.id DESC
+        ORDER BY {order_clause}
         OFFSET $3 LIMIT $4
-        "#,
-    )
-    .bind(category.as_deref())
-    .bind(query.author_id)
-    .bind(skip)
-    .bind(limit)
-    .bind(query.latest)
-    .fetch_all(pool)
-    .await?;
+        "#
+    );
+
+    let rows = sqlx::query_as::<_, PostFeedRow>(&sql)
+        .bind(category.as_deref())
+        .bind(query.author_id)
+        .bind(skip)
+        .bind(limit)
+        .bind(query.latest)
+        .fetch_all(pool)
+        .await?;
 
     let total: i64 = sqlx::query_scalar(
         r#"
@@ -323,11 +417,36 @@ pub async fn list_posts(
     .fetch_one(pool)
     .await?;
 
+    let mut category_counts = BTreeMap::new();
+    let mut all_count = total;
+    if query.author_id.is_none() {
+        let grouped: Vec<(Option<String>, i64)> = sqlx::query_as(
+            r#"
+            SELECT p.category, COUNT(*)
+            FROM public.post p
+            WHERE p.is_published = TRUE
+            GROUP BY p.category
+            "#,
+        )
+        .fetch_all(pool)
+        .await?;
+        let mut sum = 0_i64;
+        for (cat, cnt) in grouped {
+            sum += cnt;
+            if let Some(name) = cat.filter(|s| !s.is_empty()) {
+                category_counts.insert(name, cnt);
+            }
+        }
+        all_count = sum;
+    }
+
     let page = PostPage {
         items: rows.into_iter().map(PostPublic::from).collect(),
         total,
         skip,
         limit,
+        all_count,
+        category_counts,
     };
 
     if skip == 0 || skip < total {

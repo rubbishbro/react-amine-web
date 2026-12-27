@@ -5,6 +5,8 @@
 	import { goto } from '$app/navigation';
 	import type { PageData } from './$types';
 	import { renderMathInElement } from '$lib/markdown/renderMath';
+	import { enhanceProseElement } from '$lib/markdown/enhanceProse';
+	import { formatExactTime, formatRelativeTime, parseServerDate } from '$lib/time';
 	import {
 		ApiError,
 		createComment,
@@ -36,12 +38,41 @@
 	let submittingComment = $state(false);
 	let actionError = $state('');
 	let contentEl = $state<HTMLElement | null>(null);
+	let lightbox = $state<{ src: string; alt: string } | null>(null);
+
+	let wasEdited = $derived.by(() => {
+		if (!post) return false;
+		const created = parseServerDate(post.created_at);
+		const updated = parseServerDate(post.updated_at);
+		return Boolean(created && updated && updated.getTime() - created.getTime() > 120_000);
+	});
 
 	$effect(() => {
 		const html = post?.content_html;
 		const el = contentEl;
 		if (!html || !el) return;
-		void tick().then(() => renderMathInElement(el));
+		let cleanup: (() => void) | undefined;
+		let active = true;
+		void tick().then(() => {
+			if (!active) return;
+			void renderMathInElement(el);
+			cleanup = enhanceProseElement(el, (src, alt) => {
+				lightbox = { src, alt };
+			});
+		});
+		return () => {
+			active = false;
+			cleanup?.();
+		};
+	});
+
+	$effect(() => {
+		if (!lightbox) return;
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key === 'Escape') lightbox = null;
+		};
+		window.addEventListener('keydown', onKey);
+		return () => window.removeEventListener('keydown', onKey);
 	});
 
 	// Only count a real view when the user actually navigates onto the page (not on hover preload)
@@ -302,23 +333,49 @@
 				</h1>
 
 				<!-- Author & Publish Metadata Row -->
-				<div class="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 text-xs text-slate-500">
+				<div class="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1 text-xs text-slate-500">
 					{#if post.author}
 						<a
 							href="/user/{post.author.id}"
 							class="group inline-flex items-center gap-2 font-semibold text-slate-700 transition hover:text-[#F04E7C]"
 						>
-							<span class="inline-flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-[#FF7399] to-[#F04E7C] text-[11px] font-bold text-white">
-								{post.author.username.slice(0, 1).toUpperCase()}
-							</span>
+							{#if post.author.avatar_url}
+								<img
+									src={post.author.avatar_url}
+									alt={post.author.username}
+									width="24"
+									height="24"
+									class="h-6 w-6 rounded-full object-cover ring-1 ring-slate-200"
+								/>
+							{:else}
+								<span class="inline-flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-[#FF7399] to-[#F04E7C] text-[11px] font-bold text-white">
+									{post.author.username.slice(0, 1).toUpperCase()}
+								</span>
+							{/if}
 							<span>{post.author.username}</span>
 						</a>
+						{#if post.author.is_superuser}
+							<span class="rounded-md bg-[#FFF0F5] px-1.5 py-0.5 text-[10px] font-bold text-[#F04E7C] ring-1 ring-[#FF6B93]/20">
+								管理员
+							</span>
+						{:else if post.author.title}
+							<span class="rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-600 ring-1 ring-indigo-200/60">
+								{post.author.title}
+							</span>
+						{/if}
 					{:else}
 						<span class="font-semibold text-slate-700">匿名社员</span>
 					{/if}
 
 					<span class="text-slate-300">·</span>
-					<span>发布于 {post.created_at.slice(0, 10)}</span>
+					<span title={formatExactTime(post.created_at)}>
+						发布于 {formatRelativeTime(post.created_at)}
+					</span>
+					{#if wasEdited}
+						<span title="最后编辑：{formatExactTime(post.updated_at)}" class="text-slate-400">
+							(已编辑)
+						</span>
+					{/if}
 					<span class="text-slate-300">·</span>
 					<span>👁 {post.views} 次浏览</span>
 				</div>
@@ -418,20 +475,50 @@
 				<p class="py-6 text-center text-xs text-slate-400">还没有评论，快来抢沙发～</p>
 			{:else}
 				<div class="divide-y divide-slate-100">
-					{#each topLevelComments as c (c.id)}
-						<div class="space-y-2.5 py-4">
-							<div class="flex items-center justify-between text-xs text-slate-500">
-								<div class="flex items-center gap-2">
-									<span class="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#FFF0F5] text-[10px] font-bold text-[#F04E7C]">
-										{c.author_name.slice(0, 1).toUpperCase()}
-									</span>
+					{#each topLevelComments as c, idx (c.id)}
+						<div id="floor-{idx + 1}" class="scroll-mt-24 space-y-2.5 py-4">
+							<div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+								<div class="flex flex-wrap items-center gap-2">
+									{#if c.author_avatar}
+										<img
+											src={c.author_avatar}
+											alt={c.author_name}
+											width="28"
+											height="28"
+											loading="lazy"
+											class="h-7 w-7 rounded-full object-cover ring-1 ring-slate-200"
+										/>
+									{:else}
+										<span class="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#FFF0F5] text-[11px] font-bold text-[#F04E7C]">
+											{c.author_name.slice(0, 1).toUpperCase()}
+										</span>
+									{/if}
 									<a
 										href="/user/{c.author_id}"
 										class="font-bold text-slate-800 hover:text-[#F04E7C]"
 									>
 										{c.author_name}
 									</a>
+									{#if post.author && post.author.id === c.author_id}
+										<span class="rounded-md border border-[#FF6B93]/45 bg-[#FFF0F5] px-1.5 py-0.2 text-[10px] font-extrabold text-[#F04E7C]">
+											楼主
+										</span>
+									{/if}
+									{#if c.author_is_superuser}
+										<span class="rounded-md bg-rose-50 px-1.5 py-0.2 text-[10px] font-bold text-rose-600">
+											管理员
+										</span>
+									{:else if c.author_title}
+										<span class="rounded-md bg-indigo-50 px-1.5 py-0.2 text-[10px] font-semibold text-indigo-600">
+											{c.author_title}
+										</span>
+									{/if}
+									<span class="text-slate-300">·</span>
+									<span title={formatExactTime(c.created_at)} class="text-[11px] text-slate-400">
+										{formatRelativeTime(c.created_at)}
+									</span>
 								</div>
+
 								<div class="flex items-center gap-3">
 									<button
 										type="button"
@@ -458,10 +545,16 @@
 											删除
 										</button>
 									{/if}
+									<a
+										href="#floor-{idx + 1}"
+										class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500 tabular-nums transition hover:bg-[#FFF0F5] hover:text-[#F04E7C]"
+									>
+										#{idx + 1}
+									</a>
 								</div>
 							</div>
 
-							<p class="pl-8 whitespace-pre-wrap text-sm leading-relaxed text-slate-700">
+							<p class="pl-9 whitespace-pre-wrap text-sm leading-relaxed text-slate-700">
 								{c.content}
 							</p>
 
@@ -471,7 +564,7 @@
 										e.preventDefault();
 										void handleSubmitComment(c.id);
 									}}
-									class="flex gap-2 pt-1 pl-8"
+									class="flex gap-2 pt-1 pl-9"
 								>
 									<input
 										id="reply-input-{c.id}"
@@ -491,16 +584,46 @@
 							{/if}
 
 							{#if (repliesByParent.get(c.id) ?? []).length > 0}
-								<div class="ml-8 space-y-2 border-l-2 border-pink-100 pl-3.5">
+								<div class="ml-9 space-y-2 border-l-2 border-pink-100 pl-3.5">
 									{#each repliesByParent.get(c.id) ?? [] as r (r.id)}
 										<div class="space-y-1 rounded-xl bg-slate-50/90 px-3.5 py-2.5 text-xs">
-											<div class="flex items-center justify-between text-slate-500">
-												<a
-													href="/user/{r.author_id}"
-													class="font-bold text-slate-700 hover:text-[#F04E7C]"
-												>
-													{r.author_name}
-												</a>
+											<div class="flex flex-wrap items-center justify-between gap-2 text-slate-500">
+												<div class="flex flex-wrap items-center gap-1.5">
+													{#if r.author_avatar}
+														<img
+															src={r.author_avatar}
+															alt={r.author_name}
+															width="20"
+															height="20"
+															loading="lazy"
+															class="h-5 w-5 rounded-full object-cover"
+														/>
+													{/if}
+													<a
+														href="/user/{r.author_id}"
+														class="font-bold text-slate-700 hover:text-[#F04E7C]"
+													>
+														{r.author_name}
+													</a>
+													{#if post.author && post.author.id === r.author_id}
+														<span class="rounded border border-[#FF6B93]/45 bg-[#FFF0F5] px-1 py-0.2 text-[9px] font-extrabold text-[#F04E7C]">
+															楼主
+														</span>
+													{/if}
+													{#if r.author_is_superuser}
+														<span class="rounded bg-rose-50 px-1 py-0.2 text-[9px] font-bold text-rose-600">
+															管理员
+														</span>
+													{:else if r.author_title}
+														<span class="rounded bg-indigo-50 px-1 py-0.2 text-[9px] font-semibold text-indigo-600">
+															{r.author_title}
+														</span>
+													{/if}
+													<span class="text-slate-300">·</span>
+													<span title={formatExactTime(r.created_at)} class="text-[10px] text-slate-400">
+														{formatRelativeTime(r.created_at)}
+													</span>
+												</div>
 												<div class="flex items-center gap-2.5">
 													<button
 														type="button"
@@ -531,4 +654,47 @@
 			{/if}
 		</section>
 	</div>
+
+	{#if lightbox}
+		<div
+			role="dialog"
+			aria-modal="true"
+			aria-label="图片放大预览"
+			tabindex="-1"
+			onclick={(e) => {
+				if (e.target === e.currentTarget) lightbox = null;
+			}}
+			onkeydown={(e) => {
+				if (e.key === 'Escape') lightbox = null;
+			}}
+			class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950/85 p-4 backdrop-blur-xs"
+		>
+			<div class="mb-3 flex w-full max-w-5xl items-center justify-between text-xs text-white/85">
+				<span class="truncate pr-4 font-medium">{lightbox.alt}</span>
+				<div class="flex shrink-0 items-center gap-2">
+					<a
+						href={lightbox.src}
+						target="_blank"
+						rel="noopener noreferrer"
+						class="rounded-full bg-white/15 px-3 py-1 font-semibold transition hover:bg-white/25"
+					>
+						新窗口查看原图 ↗
+					</a>
+					<button
+						type="button"
+						onclick={() => (lightbox = null)}
+						class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/15 text-sm font-bold transition hover:bg-white/30"
+						aria-label="关闭预览"
+					>
+						✕
+					</button>
+				</div>
+			</div>
+			<img
+				src={lightbox.src}
+				alt={lightbox.alt}
+				class="max-h-[82vh] max-w-[92vw] rounded-2xl object-contain shadow-2xl"
+			/>
+		</div>
+	{/if}
 {/if}

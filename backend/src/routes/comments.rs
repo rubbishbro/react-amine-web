@@ -28,6 +28,8 @@ pub struct CommentWithAuthor {
     pub is_deleted: bool,
     pub author_name: String,
     pub author_avatar: Option<String>,
+    pub author_title: Option<String>,
+    pub author_is_superuser: bool,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -174,7 +176,9 @@ pub async fn create_comment(
         SELECT c.id, c.content, c.post_id, c.author_id, c.parent_id, c.likes,
                c.created_at, c.updated_at, c.is_deleted,
                COALESCE(u.username, '匿名') AS author_name,
-               u.avatar_url AS author_avatar
+               u.avatar_url AS author_avatar,
+               u.title AS author_title,
+               COALESCE(u.is_superuser, FALSE) AS author_is_superuser
         FROM public.comment c
         LEFT JOIN public."user" u ON u.id = c.author_id
         WHERE c.id = $1
@@ -239,7 +243,9 @@ pub async fn list_post_comments(
         SELECT c.id, c.content, c.post_id, c.author_id, c.parent_id, c.likes,
                c.created_at, c.updated_at, c.is_deleted,
                COALESCE(u.username, '匿名') AS author_name,
-               u.avatar_url AS author_avatar
+               u.avatar_url AS author_avatar,
+               u.title AS author_title,
+               COALESCE(u.is_superuser, FALSE) AS author_is_superuser
         FROM public.comment c
         LEFT JOIN public."user" u ON u.id = c.author_id
         WHERE c.post_id = $1 AND c.is_deleted = FALSE
@@ -286,7 +292,9 @@ pub async fn list_comment_replies(
         SELECT c.id, c.content, c.post_id, c.author_id, c.parent_id, c.likes,
                c.created_at, c.updated_at, c.is_deleted,
                COALESCE(u.username, '匿名') AS author_name,
-               u.avatar_url AS author_avatar
+               u.avatar_url AS author_avatar,
+               u.title AS author_title,
+               COALESCE(u.is_superuser, FALSE) AS author_is_superuser
         FROM public.comment c
         LEFT JOIN public."user" u ON u.id = c.author_id
         WHERE c.parent_id = $1 AND c.is_deleted = FALSE
@@ -357,7 +365,9 @@ pub async fn update_comment(
         SELECT c.id, c.content, c.post_id, c.author_id, c.parent_id, c.likes,
                c.created_at, c.updated_at, c.is_deleted,
                COALESCE(u.username, '匿名') AS author_name,
-               u.avatar_url AS author_avatar
+               u.avatar_url AS author_avatar,
+               u.title AS author_title,
+               COALESCE(u.is_superuser, FALSE) AS author_is_superuser
         FROM public.comment c
         LEFT JOIN public."user" u ON u.id = c.author_id
         WHERE c.id = $1

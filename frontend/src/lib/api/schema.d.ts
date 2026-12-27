@@ -1143,7 +1143,9 @@ export interface components {
             author_avatar?: string | null;
             /** Format: int32 */
             author_id: number;
+            author_is_superuser: boolean;
             author_name: string;
+            author_title?: string | null;
             content: string;
             /** Format: date-time */
             created_at: string;
@@ -1362,6 +1364,11 @@ export interface components {
             liked: boolean;
         };
         PostPage: {
+            /** Format: int64 */
+            all_count: number;
+            category_counts: {
+                [key: string]: number;
+            };
             items: components["schemas"]["PostPublic"][];
             /** Format: int64 */
             limit: number;
@@ -1383,6 +1390,9 @@ export interface components {
             id: number;
             is_pinned: boolean;
             is_published: boolean;
+            last_replier?: null | components["schemas"]["PostAuthorSummary"];
+            /** Format: date-time */
+            last_reply_at?: string | null;
             /** Format: int32 */
             likes: number;
             /** Format: date-time */
@@ -2934,6 +2944,8 @@ export interface operations {
                 author_id?: number | null;
                 /** @description Sort strictly by publication date instead of prioritizing pinned posts. */
                 latest?: boolean;
+                /** @description Sort order: "active" (latest reply bump), "latest" (newest published), or "hot". */
+                sort?: string | null;
             };
             header?: never;
             path?: never;

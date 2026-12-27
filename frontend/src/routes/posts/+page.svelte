@@ -2,10 +2,12 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import type { PageData } from './$types';
+	import type { ForumSort } from './+page';
 	import { ALL_BOARD, CATEGORIES, getBoardMeta } from '$lib/config/categories';
 	import Pagination from '$lib/components/Pagination.svelte';
 	import PostGrid from '$lib/components/PostGrid.svelte';
 	import { postLink } from '$lib/pagination';
+	import { formatExactTime, formatRelativeTime } from '$lib/time';
 
 	const VIEW_STORAGE_KEY = 'amine_forum_view';
 	const AVATAR_PALETTE = [
@@ -18,6 +20,36 @@
 		'#6366f1'
 	];
 
+	const SORT_OPTIONS: Array<{ key: ForumSort; label: string; icon: string }> = [
+		{ key: 'active', label: '最新回复', icon: '💬' },
+		{ key: 'latest', label: '最新发布', icon: '🕒' },
+		{ key: 'hot', label: '热门讨论', icon: '🔥' }
+	];
+
+	const QUICK_SHORTCUTS = [
+		{
+			href: '/guide',
+			icon: '📖',
+			title: 'Markdown 与公式指南',
+			desc: '发帖排版语法 · LaTeX 数学公式示例',
+			tint: 'from-pink-50/90 to-rose-50/40 border-pink-100/90 hover:border-[#FF6B93]/45'
+		},
+		{
+			href: '/about',
+			icon: '✨',
+			title: '社团介绍与招新',
+			desc: '认识 E=mc² 动漫社与活动日常',
+			tint: 'from-violet-50/90 to-indigo-50/40 border-violet-100/90 hover:border-violet-300'
+		},
+		{
+			href: '/anime',
+			icon: '📺',
+			title: '季度新番导视',
+			desc: '同步每日放送表与追番讨论',
+			tint: 'from-sky-50/90 to-cyan-50/40 border-sky-100/90 hover:border-sky-300'
+		}
+	];
+
 	let { data }: { data: PageData } = $props();
 
 	let viewMode = $state<'list' | 'card'>('list');
@@ -27,13 +59,14 @@
 	let forumTopEl = $state<HTMLElement | null>(null);
 
 	let prevCategory = '';
+	let prevSort: ForumSort = 'active';
 	let prevPage = 1;
 	let initializedNav = false;
 
 	const allBoards = [ALL_BOARD, ...CATEGORIES];
 
 	let activeBoard = $derived(getBoardMeta(data.category));
-	let listKey = $derived(`${data.category || 'all'}-${data.current}-${viewMode}`);
+	let listKey = $derived(`${data.category || 'all'}-${data.sort}-${data.current}-${viewMode}`);
 	let totalPages = $derived(Math.max(1, Math.ceil(data.pageData.total / data.pageData.limit)));
 
 	let pinnedPosts = $derived(data.pageData.items.filter((p) => p.is_pinned));
@@ -42,6 +75,27 @@
 	let editorHref = $derived(
 		data.category ? `/editor?category=${encodeURIComponent(data.category)}` : '/editor'
 	);
+
+	function boardHref(boardKey: string): string {
+		const params = new URLSearchParams();
+		if (boardKey) params.set('category', boardKey);
+		if (data.sort !== 'active') params.set('sort', data.sort);
+		const qs = params.toString();
+		return qs ? `/posts?${qs}` : '/posts';
+	}
+
+	function sortHref(sortKey: ForumSort): string {
+		const params = new URLSearchParams();
+		if (data.category) params.set('category', data.category);
+		if (sortKey !== 'active') params.set('sort', sortKey);
+		const qs = params.toString();
+		return qs ? `/posts?${qs}` : '/posts';
+	}
+
+	function boardCount(boardKey: string): number {
+		if (!boardKey) return data.pageData.all_count ?? data.pageData.total;
+		return data.pageData.category_counts?.[boardKey] ?? 0;
+	}
 
 	function isHotPost(post: { replies: number; likes: number }): boolean {
 		return post.replies >= 5 || post.likes >= 5;
@@ -83,14 +137,16 @@
 
 	$effect(() => {
 		const nextCat = data.category;
+		const nextSort = data.sort;
 		const nextPage = data.current;
 		if (!initializedNav) {
 			prevCategory = nextCat;
+			prevSort = nextSort;
 			prevPage = nextPage;
 			initializedNav = true;
 			return;
 		}
-		if (nextCat !== prevCategory) {
+		if (nextCat !== prevCategory || nextSort !== prevSort) {
 			transitionClass = 'amine-board-morph';
 		} else if (nextPage > prevPage) {
 			transitionClass = 'amine-slide-next';
@@ -100,13 +156,14 @@
 			transitionClass = 'amine-board-morph';
 		}
 
-		if (nextCat !== prevCategory || nextPage !== prevPage) {
+		if (nextCat !== prevCategory || nextSort !== prevSort || nextPage !== prevPage) {
 			if (forumTopEl && forumTopEl.getBoundingClientRect().top < 0) {
 				forumTopEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
 			}
 		}
 
 		prevCategory = nextCat;
+		prevSort = nextSort;
 		prevPage = nextPage;
 	});
 </script>
@@ -118,20 +175,23 @@
 <section
 	bind:this={forumTopEl}
 	style="--board-accent:{activeBoard.accent};--board-dark:{activeBoard.dark};--board-soft:{activeBoard.soft};--board-ring:{activeBoard.ring};--board-grad:{activeBoard.grad};--board-shadow:{activeBoard.shadow}"
-	class="grid scroll-mt-24 grid-cols-1 gap-5 lg:grid-cols-[224px_1fr] lg:items-start"
+	class="grid scroll-mt-24 grid-cols-1 gap-5 lg:grid-cols-[232px_1fr] lg:items-start"
 >
 	<aside
 		aria-label="论坛板块导航"
 		class="amine-surface min-w-0 p-2.5 lg:sticky lg:top-20 lg:p-3"
 	>
-		<div class="hidden px-2.5 pt-1 pb-2 text-[11px] font-extrabold tracking-wider text-slate-400 lg:block">
-			社团板块大厅
+		<div class="hidden items-center justify-between px-2.5 pt-1 pb-2 text-[11px] font-extrabold tracking-wider text-slate-400 lg:flex">
+			<span>社团板块大厅</span>
+			{#if !data.error}
+				<span class="font-semibold text-slate-400/80">{data.pageData.all_count} 帖</span>
+			{/if}
 		</div>
 
 		<nav class="flex gap-1.5 overflow-x-auto pb-0.5 lg:flex-col lg:gap-1 lg:overflow-visible lg:pb-0">
 			{#each allBoards as board (board.key || '__all')}
 				<a
-					href={board.key ? `/posts?category=${encodeURIComponent(board.key)}` : '/posts'}
+					href={boardHref(board.key)}
 					aria-current={data.category === board.key ? 'page' : undefined}
 					style="--item-accent:{board.accent};--item-dark:{board.dark};--item-soft:{board.soft};--item-ring:{board.ring}"
 					class="board-nav-item relative flex shrink-0 items-center justify-between gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold transition-all duration-150 lg:w-full lg:text-[13px] {data.category === board.key
@@ -142,13 +202,19 @@
 						<span class="text-sm leading-none" aria-hidden="true">{board.icon}</span>
 						<span>{board.label}</span>
 					</span>
-					{#if data.category === board.key && !data.error}
-						<span
-							style="background:{board.accent}"
-							class="rounded-full px-2 py-0.5 text-[10px] font-bold text-white"
-						>
-							{data.pageData.total}
-						</span>
+					{#if !data.error}
+						{#if data.category === board.key}
+							<span
+								style="background:{board.accent}"
+								class="rounded-full px-2 py-0.5 text-[10px] font-bold text-white tabular-nums"
+							>
+								{boardCount(board.key)}
+							</span>
+						{:else}
+							<span class="rounded-full bg-slate-100/90 px-1.5 py-0.5 text-[10px] font-semibold text-slate-400 tabular-nums">
+								{boardCount(board.key)}
+							</span>
+						{/if}
 					{/if}
 				</a>
 			{/each}
@@ -206,6 +272,31 @@
 			</div>
 		</div>
 
+		<!-- Compact 3-Card Pinned Guide & Club Shortcut Strip -->
+		<div class="grid gap-2.5 sm:grid-cols-3">
+			{#each QUICK_SHORTCUTS as card (card.href)}
+				<a
+					href={card.href}
+					class="group flex items-center gap-3 rounded-2xl border bg-gradient-to-br px-3.5 py-2.5 transition duration-150 hover:-translate-y-0.5 hover:shadow-xs {card.tint}"
+				>
+					<span
+						class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-lg shadow-2xs"
+						aria-hidden="true"
+					>
+						{card.icon}
+					</span>
+					<div class="min-w-0">
+						<div class="truncate text-xs font-extrabold text-slate-800 group-hover:text-[#F04E7C]">
+							{card.title}
+						</div>
+						<div class="truncate text-[11px] text-slate-500">
+							{card.desc}
+						</div>
+					</div>
+				</a>
+			{/each}
+		</div>
+
 		{#if !data.error && pinnedPosts.length > 0}
 			<div
 				style="background:linear-gradient(90deg, {activeBoard.soft}, #ffffff 72%);border-color:{activeBoard.ring}"
@@ -227,29 +318,33 @@
 								{pin.title}
 							</span>
 						</div>
-						<span class="shrink-0 text-[11px] text-slate-400">
-							{pin.author?.username ?? '匿名社员'} · 💬 {pin.replies}
+						<span
+							title={formatExactTime(pin.last_reply_at ?? pin.created_at)}
+							class="shrink-0 text-[11px] text-slate-400"
+						>
+							{pin.author?.username ?? '匿名社员'} · {formatRelativeTime(pin.last_reply_at ?? pin.created_at)} · 💬 {pin.replies}
 						</span>
 					</a>
 				{/each}
 			</div>
 		{/if}
 
+		<!-- Sort Tabs + View Switcher Bar -->
 		<div class="flex flex-wrap items-center justify-between gap-2.5">
-			<div class="flex items-center gap-2 text-xs font-semibold text-slate-500">
-				<span
-					style="background:{activeBoard.accent}"
-					class="h-3.5 w-1 rounded-full transition-colors duration-300"
-				></span>
-				<span>
-					{#if data.error}
-						帖子列表加载异常
-					{:else if data.pageData.total === 0}
-						等待第一篇主题诞生
-					{:else}
-						本页展示 {data.pageData.items.length} 篇讨论 · 共 {data.pageData.total} 篇
-					{/if}
-				</span>
+			<div class="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="帖子排序方式">
+				{#each SORT_OPTIONS as opt (opt.key)}
+					<a
+						href={sortHref(opt.key)}
+						role="tab"
+						aria-selected={data.sort === opt.key}
+						class="inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold transition {data.sort === opt.key
+							? 'sort-tab-active'
+							: 'bg-white/80 text-slate-500 ring-1 ring-slate-200/80 hover:bg-white hover:text-slate-800'}"
+					>
+						<span aria-hidden="true">{opt.icon}</span>
+						<span>{opt.label}</span>
+					</a>
+				{/each}
 			</div>
 
 			<div
@@ -348,7 +443,7 @@
 														🔥 热议
 													</span>
 												{/if}
-												<h2 class="line-clamp-1 text-[15px] font-bold text-slate-800 transition-colors group-hover:text-[var(--board-dark)]">
+												<h2 class="thread-title line-clamp-1 text-[15px] font-bold text-slate-800 transition-colors group-hover:text-[var(--board-dark)]">
 													{post.title}
 												</h2>
 											</div>
@@ -357,7 +452,7 @@
 												{post.summary || '点击查看全文与社员讨论...'}
 											</p>
 
-											<div class="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-slate-400">
+											<div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-400">
 												<span class="font-semibold text-slate-600">{authorDisplayName(post)}</span>
 												{#if post.author?.is_superuser}
 													<span class="rounded bg-[#FFF0F5] px-1.5 py-0.2 text-[10px] font-bold text-[#F04E7C]">
@@ -369,10 +464,41 @@
 													</span>
 												{/if}
 												<span>·</span>
-												<span>{post.created_at.slice(0, 10)}</span>
+												<span title={formatExactTime(post.created_at)}>
+													{formatRelativeTime(post.created_at)}
+												</span>
+
+												{#if post.last_replier && post.last_reply_at}
+													<span
+														title="最新回复：{formatExactTime(post.last_reply_at)}"
+														class="inline-flex items-center gap-1 rounded-full bg-slate-100/90 px-2 py-0.5 text-[10px] font-medium text-slate-500"
+													>
+														{#if post.last_replier.avatar_url}
+															<img
+																src={post.last_replier.avatar_url}
+																alt=""
+																width="14"
+																height="14"
+																loading="lazy"
+																class="h-3.5 w-3.5 rounded-full object-cover"
+															/>
+														{:else}
+															<span
+																style="background:{avatarBg(post.last_replier.username)}"
+																class="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full text-[8px] font-bold text-white"
+															>
+																{post.last_replier.username.slice(0, 1).toUpperCase()}
+															</span>
+														{/if}
+														<span class="max-w-20 truncate font-semibold text-slate-600">
+															{post.last_replier.username}
+														</span>
+														<span>回复于 {formatRelativeTime(post.last_reply_at)}</span>
+													</span>
+												{/if}
 
 												{#if post.tags.length > 0}
-													<div class="hidden flex-wrap gap-1 sm:flex">
+													<div class="hidden flex-wrap gap-1 md:flex">
 														{#each post.tags.slice(0, 3) as tag (tag)}
 															<span class="rounded bg-slate-100 px-1.5 py-0.2 text-[10px] text-slate-500">
 																#{tag}
@@ -453,6 +579,16 @@
 			border-radius: 0 4px 4px 0;
 			background: var(--item-accent);
 		}
+	}
+
+	.sort-tab-active {
+		background: var(--board-soft);
+		color: var(--board-dark);
+		box-shadow: inset 0 0 0 1px var(--board-ring);
+	}
+
+	.thread-row:visited .thread-title {
+		color: #64748b;
 	}
 
 	.thread-row:hover {

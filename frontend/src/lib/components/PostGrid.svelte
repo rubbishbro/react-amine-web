@@ -3,6 +3,7 @@
 	import type { PostPublic } from '$lib/api/client';
 	import { getCategoryStyle } from '$lib/config/categories';
 	import { postLink } from '$lib/pagination';
+	import { formatExactTime, formatRelativeTime } from '$lib/time';
 
 	let { posts, preview = false }: { posts: PostPublic[]; preview?: boolean } = $props();
 </script>
@@ -30,8 +31,11 @@
 						</span>
 					{/if}
 				</div>
-				<span class="shrink-0 text-[11px] text-slate-400">
-					{post.created_at.slice(0, 10)}
+				<span
+					title={formatExactTime(post.last_reply_at ?? post.created_at)}
+					class="shrink-0 text-[11px] text-slate-400"
+				>
+					{formatRelativeTime(post.last_reply_at ?? post.created_at)}
 				</span>
 			</div>
 

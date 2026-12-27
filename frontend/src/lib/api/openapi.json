@@ -1833,6 +1833,18 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Sort order: \"active\" (latest reply bump), \"latest\" (newest published), or \"hot\".",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           }
         ],
         "responses": {
@@ -3031,7 +3043,8 @@
           "created_at",
           "updated_at",
           "is_deleted",
-          "author_name"
+          "author_name",
+          "author_is_superuser"
         ],
         "properties": {
           "author_avatar": {
@@ -3044,8 +3057,17 @@
             "type": "integer",
             "format": "int32"
           },
+          "author_is_superuser": {
+            "type": "boolean"
+          },
           "author_name": {
             "type": "string"
+          },
+          "author_title": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "content": {
             "type": "string"
@@ -3835,9 +3857,25 @@
           "items",
           "total",
           "skip",
-          "limit"
+          "limit",
+          "all_count",
+          "category_counts"
         ],
         "properties": {
+          "all_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "category_counts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "items": {
             "type": "array",
             "items": {
@@ -3915,6 +3953,23 @@
           },
           "is_published": {
             "type": "boolean"
+          },
+          "last_replier": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PostAuthorSummary"
+              }
+            ]
+          },
+          "last_reply_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           },
           "likes": {
             "type": "integer",

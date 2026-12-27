@@ -201,7 +201,14 @@ export async function apiJson<T>(
 // --- Posts & Markdown ---
 
 export function fetchPosts(
-	params: { skip?: number; limit?: number; category?: string; author_id?: number; latest?: boolean } = {},
+	params: {
+		skip?: number;
+		limit?: number;
+		category?: string;
+		author_id?: number;
+		latest?: boolean;
+		sort?: 'active' | 'latest' | 'hot';
+	} = {},
 	customFetch: typeof fetch = fetch
 ): Promise<PostPage> {
 	const qs = new URLSearchParams();
@@ -210,6 +217,7 @@ export function fetchPosts(
 	if (params.category) qs.set('category', params.category);
 	if (params.author_id) qs.set('author_id', String(params.author_id));
 	if (params.latest) qs.set('latest', 'true');
+	if (params.sort) qs.set('sort', params.sort);
 	const suffix = qs.toString() ? `?${qs.toString()}` : '';
 	return apiJson<PostPage>(`/api/v1/posts${suffix}`, {}, customFetch);
 }
