@@ -465,7 +465,7 @@
 
 		<!-- Chat Conversation Pane -->
 		<div
-			class="amine-surface flex min-h-[540px] flex-col overflow-hidden md:h-[640px] {!mobileShowChat && activePeerId
+			class="amine-surface flex min-h-[540px] flex-col md:h-[640px] {!mobileShowChat && activePeerId
 				? 'hidden md:flex'
 				: 'flex'}"
 		>
@@ -487,7 +487,7 @@
 				</div>
 			{:else}
 				<!-- Peer Header -->
-				<div class="flex items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/60 px-4 py-3">
+				<div class="flex items-center justify-between gap-3 rounded-t-[20px] border-b border-slate-100 bg-slate-50/60 px-4 py-3">
 					<div class="flex min-w-0 items-center gap-3">
 						<button
 							type="button"
@@ -641,10 +641,10 @@
 						e.preventDefault();
 						void submitMessage();
 					}}
-					class="border-t border-slate-100 bg-white p-3"
+					class="rounded-b-[20px] border-t border-slate-100 bg-white p-3"
 				>
 					<div class="mb-2 flex items-center justify-between">
-						<KaomojiPicker onSelect={insertKaomoji} />
+						<KaomojiPicker placement="top" onSelect={insertKaomoji} />
 						<span class="text-[11px] text-slate-400">
 							{#if draft.length > 1500}
 								<span class="font-semibold text-amber-600">{draft.length} / 2000</span>

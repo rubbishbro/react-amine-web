@@ -20,6 +20,7 @@ let lastSeenMap = $state<Record<number, string>>({});
 let typingPeers = $state<Record<number, boolean>>({});
 
 let activeUserId: number | null = null;
+let desiredRunning = false;
 let socket: WebSocket | null = null;
 let pingTimer: ReturnType<typeof setInterval> | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -200,9 +201,10 @@ export const realtime = {
 	},
 
 	connect(userId: number) {
-		if (activeUserId === userId && (status === 'connected' || status === 'connecting')) return;
+		if (activeUserId === userId && desiredRunning) return;
 		this.disconnect();
 		activeUserId = userId;
+		desiredRunning = true;
 		reconnectDelay = 3000;
 		const epoch = ++connectionEpoch;
 		void openSocket(userId, epoch);
@@ -211,6 +213,7 @@ export const realtime = {
 	disconnect() {
 		connectionEpoch++;
 		activeUserId = null;
+		desiredRunning = false;
 		clearTimers();
 		if (socket) {
 			const ws = socket;

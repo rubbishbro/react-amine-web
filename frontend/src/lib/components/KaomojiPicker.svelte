@@ -1,10 +1,12 @@
 <script lang="ts">
 	let {
 		onSelect,
-		align = 'left'
+		align = 'left',
+		placement = 'bottom'
 	}: {
 		onSelect: (text: string) => void;
 		align?: 'left' | 'right';
+		placement?: 'bottom' | 'top';
 	} = $props();
 
 	let open = $state(false);
@@ -84,9 +86,9 @@
 
 	{#if open}
 		<div
-			class="absolute z-40 mt-1.5 w-72 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-xl {align === 'right'
-				? 'right-0'
-				: 'left-0'}"
+			class="absolute z-50 w-72 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-xl {placement === 'top'
+				? 'bottom-full mb-2'
+				: 'mt-1.5'} {align === 'right' ? 'right-0' : 'left-0'}"
 		>
 			<div class="mb-2 flex items-center gap-1 border-b border-slate-100 pb-1.5 text-[11px] font-bold">
 				<button

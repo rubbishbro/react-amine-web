@@ -1,6 +1,6 @@
 <script lang="ts">
 	import '../app.css';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { afterNavigate, goto, onNavigate } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import MascotWidget from '$lib/components/MascotWidget.svelte';
@@ -52,16 +52,19 @@
 
 	$effect(() => {
 		if (!auth.initialized) return;
-		if (auth.user) {
-			void notificationsStore.refreshCounts(true);
-			realtime.connect(auth.user.id);
-		} else {
-			notificationsStore.reset();
-			realtime.disconnect();
-			void fetchDmPresence()
-				.then((res) => realtime.seedPresence(res.online_user_ids))
-				.catch(() => {});
-		}
+		const uid = auth.user?.id ?? null;
+		untrack(() => {
+			if (uid) {
+				void notificationsStore.refreshCounts(true);
+				realtime.connect(uid);
+			} else {
+				notificationsStore.reset();
+				realtime.disconnect();
+				void fetchDmPresence()
+					.then((res) => realtime.seedPresence(res.online_user_ids))
+					.catch(() => {});
+			}
+		});
 	});
 
 	onMount(() => {
@@ -359,6 +362,8 @@
 	</div>
 
 	<BackToTop />
-	<MascotWidget />
+	{#if !page.url.pathname.startsWith('/messages')}
+		<MascotWidget />
+	{/if}
 	<ImageLightbox />
 </div>

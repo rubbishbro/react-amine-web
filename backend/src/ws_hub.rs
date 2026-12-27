@@ -4,7 +4,7 @@ use std::sync::Arc;
 use tokio::sync::{RwLock, mpsc};
 use uuid::Uuid;
 
-const MAX_CONNS_PER_USER: usize = 3;
+const MAX_CONNS_PER_USER: usize = 6;
 
 type UserConnections = Vec<(Uuid, mpsc::UnboundedSender<String>)>;
 
@@ -26,6 +26,7 @@ impl DmHub {
     }
 
     /// Registers a new socket sender and reports whether `user_id` just transitioned from offline to online.
+    /// If the user exceeds `MAX_CONNS_PER_USER` open tabs, the oldest connection is evicted so the active tab always succeeds.
     pub async fn register_with_presence(
         &self,
         user_id: i32,
@@ -34,8 +35,8 @@ impl DmHub {
         let list = map.entry(user_id).or_default();
         list.retain(|(_, tx)| !tx.is_closed());
         let became_online = list.is_empty();
-        if list.len() >= MAX_CONNS_PER_USER {
-            return None;
+        while list.len() >= MAX_CONNS_PER_USER {
+            list.remove(0);
         }
         let id = Uuid::new_v4();
         let (tx, rx) = mpsc::unbounded_channel();
@@ -144,26 +145,32 @@ mod tests {
     #[tokio::test]
     async fn hub_fans_out_and_caps_connections_per_user() {
         let hub = DmHub::new();
-        let (id1, mut rx1, online1) = hub.register_with_presence(9).await.unwrap();
-        let (id2, mut rx2, online2) = hub.register_with_presence(9).await.unwrap();
-        let (id3, _rx3, online3) = hub.register_with_presence(9).await.unwrap();
-        assert!(online1);
-        assert!(!online2);
-        assert!(!online3);
-        // 4th connection must be rejected
-        assert!(hub.register(9).await.is_none());
+        let mut ids = Vec::new();
+        let mut rxs = Vec::new();
+        for i in 0..MAX_CONNS_PER_USER {
+            let (id, rx, became_online) = hub.register_with_presence(9).await.unwrap();
+            assert_eq!(became_online, i == 0);
+            ids.push(id);
+            rxs.push(rx);
+        }
+        // Exceeding MAX_CONNS_PER_USER evicts the oldest socket (ids[0]) cleanly
+        let (newest_id, mut newest_rx, became_online) =
+            hub.register_with_presence(9).await.unwrap();
+        assert!(!became_online);
         assert!(hub.is_online(9).await);
         assert_eq!(hub.online_user_ids().await, vec![9]);
 
+        // Oldest receiver closed, active receivers still fan out
+        assert!(rxs[0].recv().await.is_none());
         hub.send_json(9, &serde_json::json!({"event": "pong"}))
             .await;
-        assert_eq!(rx1.recv().await.unwrap(), r#"{"event":"pong"}"#);
-        assert_eq!(rx2.recv().await.unwrap(), r#"{"event":"pong"}"#);
+        assert_eq!(rxs[1].recv().await.unwrap(), r#"{"event":"pong"}"#);
+        assert_eq!(newest_rx.recv().await.unwrap(), r#"{"event":"pong"}"#);
 
-        assert!(!hub.unregister(9, id1).await);
-        assert!(hub.is_online(9).await);
-        assert!(!hub.unregister(9, id2).await);
-        assert!(hub.unregister(9, id3).await);
+        for id in ids.into_iter().skip(1) {
+            assert!(!hub.unregister(9, id).await);
+        }
+        assert!(hub.unregister(9, newest_id).await);
         assert!(!hub.is_online(9).await);
         assert!(hub.last_seen(9).await.is_some());
     }
