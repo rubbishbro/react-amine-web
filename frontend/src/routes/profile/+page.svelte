@@ -205,7 +205,7 @@
 								清除
 							</button>
 						{/if}
-						<p class="text-[11px] text-slate-400">自动转 WebP 压缩</p>
+						<p class="text-[11px] text-slate-400">支持 JPG / PNG / WebP</p>
 					</div>
 				</div>
 

@@ -213,7 +213,7 @@
 							? 'bg-white text-[#F04E7C] shadow-2xs'
 							: 'text-slate-600 hover:text-slate-900'}"
 					>
-						服务端实时预览
+						效果预览
 					</button>
 				</div>
 				<div class="flex items-center gap-2">

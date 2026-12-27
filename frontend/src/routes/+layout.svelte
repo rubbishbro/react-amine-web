@@ -63,7 +63,6 @@
 	}
 </script>
 
-<!-- Top navigation progress indicator -->
 {#if navigating.to}
 	<div class="pointer-events-none fixed inset-x-0 top-0 z-50 h-0.5 overflow-hidden bg-pink-100/70">
 		<div class="amine-nav-progress h-full w-1/2 rounded-full bg-gradient-to-r from-[#FF6B93] via-[#8B7CF6] to-[#38BDF8]"></div>
@@ -76,7 +75,6 @@
 			class="vt-header sticky top-0 z-30 rounded-t-[28px] border-b border-slate-200/75 bg-white/85 px-4 py-3 backdrop-blur-md max-[350px]:px-2.5 sm:px-5 lg:px-8"
 		>
 			<div class="flex flex-wrap items-center justify-between gap-2.5 lg:flex-nowrap lg:gap-4">
-				<!-- Brand -->
 				<a href="/" class="group flex shrink-0 items-center gap-2.5 max-[350px]:gap-1.5">
 					<img
 						src="/logo.webp"
@@ -92,7 +90,6 @@
 					</div>
 				</a>
 
-				<!-- Search -->
 				<form
 					onsubmit={handleSearch}
 					class="order-3 flex w-full min-w-0 items-center gap-1.5 rounded-full border border-slate-200/90 bg-slate-50/90 px-3.5 py-1.5 transition focus-within:border-[#FF6B93] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#FF6B93]/20 lg:order-2 lg:w-52 xl:w-64"
@@ -123,9 +120,7 @@
 					/>
 				</form>
 
-				<!-- Navigation & User Controls -->
 				<div class="order-2 flex shrink-0 items-center gap-1.5 lg:order-3">
-					<!-- Primary Site Navigation -->
 					<nav class="hidden shrink-0 items-center gap-1 text-sm md:flex" aria-label="主导航">
 						{#each navItems as item (item.href)}
 							<a
@@ -143,7 +138,6 @@
 					<span class="mx-1 hidden h-4 w-px shrink-0 bg-slate-200 md:inline-block" aria-hidden="true"></span>
 
 					{#if auth.user}
-						<!-- Account Utility Icon Links (compact tooltips keep single-row alignment crisp) -->
 						<div class="hidden shrink-0 items-center gap-1 md:flex">
 							<a
 								href="/messages"
@@ -279,8 +273,6 @@
 
 		<footer class="rounded-b-[28px] border-t border-slate-200/70 bg-white/60 px-6 py-4 text-center text-xs text-slate-400">
 			<span>E=mc² 动漫社 · 辽宁省实验中学</span>
-			<span class="mx-2 opacity-50">·</span>
-			<span>Powered by Svelte 5 & Rust Axum</span>
 		</footer>
 	</div>
 

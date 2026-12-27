@@ -27,7 +27,6 @@
 	let chatOpen = $state(false);
 	let loadingModel = $state(false);
 	let modelReady = $state(false);
-	let loadMs = $state<number | null>(null);
 	let loadError = $state('');
 
 	let currentMood = $state<MascotMood>('normal');
@@ -91,8 +90,7 @@
 			loadError = '';
 			try {
 				const meta = getCharacterMeta(targetId);
-				const res = await controller.loadCharacter(meta.modelUrl);
-				loadMs = res.loadMs;
+				await controller.loadCharacter(meta.modelUrl);
 				modelReady = true;
 				currentMood = 'happy';
 			} catch (err) {
@@ -111,9 +109,7 @@
 		mountPromise = (async () => {
 			loadingModel = true;
 			loadError = '';
-			const startTotal = performance.now();
 			try {
-				// Dynamic import keeps PixiJS + Live2D completely out of the initial entry bundle!
 				const { createLive2DStage } = await import('$lib/live2d/engine');
 				if (!canvasEl) return;
 
@@ -140,7 +136,6 @@
 				});
 
 				await controller.loadCharacter(meta.modelUrl);
-				loadMs = Math.round(performance.now() - startTotal);
 				modelReady = true;
 				currentMood = 'happy';
 				showBubble(meta.greeting, 4200);
@@ -285,13 +280,11 @@
 </script>
 
 <div class="vt-mascot pointer-events-none fixed right-3 bottom-3 z-40 flex flex-col items-end gap-1.5 sm:right-4 sm:bottom-4 sm:flex-row sm:items-end sm:gap-2">
-	<!-- Chat Drawer (docked snugly to the LEFT of Live2D on desktop, stacked tightly on mobile) -->
 	{#if chatOpen}
 		<div
 			transition:fly={{ x: 14, y: 8, duration: 180 }}
 			class="pointer-events-auto flex h-[384px] w-[312px] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-2xl border border-pink-100 bg-white/95 shadow-2xl backdrop-blur-md sm:mb-1"
 		>
-			<!-- Drawer Header -->
 			<div class="bg-gradient-to-r from-[#FF6B93] via-[#8B7CF6] to-[#38BDF8] px-3.5 py-2.5 text-white">
 				<div class="flex items-center justify-between gap-2">
 					<div class="flex items-center gap-2">
@@ -306,7 +299,7 @@
 								</span>
 							</div>
 							<div class="text-[10px] text-white/85">
-								{activeChar.title}{loadMs !== null ? ` · ${loadMs}ms` : ''}
+								{activeChar.title}
 							</div>
 						</div>
 					</div>
@@ -319,7 +312,6 @@
 					</button>
 				</div>
 
-				<!-- Character Switcher inside Drawer -->
 				<div class="mt-2 flex items-center gap-1">
 					{#each TOUHOU_CHARACTERS as ch (ch.id)}
 						<button
@@ -335,7 +327,6 @@
 				</div>
 			</div>
 
-			<!-- Messages -->
 			<div bind:this={chatListEl} class="flex-1 space-y-2.5 overflow-y-auto p-3 text-xs">
 				{#each messages as msg, i (i)}
 					<div class="flex {msg.role === 'user' ? 'justify-end' : 'justify-start'}">
@@ -357,7 +348,6 @@
 				{/if}
 			</div>
 
-			<!-- Quick Interactive Chips -->
 			<div class="flex flex-wrap gap-1 border-t border-slate-100 bg-slate-50/70 px-2.5 py-1.5">
 				{#each QUICK_PROMPTS as chip (chip.label)}
 					<button
@@ -371,7 +361,6 @@
 				{/each}
 			</div>
 
-			<!-- Input -->
 			<form onsubmit={handleSend} class="flex gap-1.5 border-t border-slate-100 bg-white p-2.5">
 				<input
 					id="mascot-input"
@@ -392,10 +381,8 @@
 		</div>
 	{/if}
 
-	<!-- Live2D Stage (Desktop idle auto-fade / Mobile on-demand) -->
 	{#if stageVisible}
 		<div transition:fade={{ duration: 220 }} class="relative flex shrink-0 flex-col items-end">
-			<!-- Speech Bubble snugly above character -->
 			{#if speechBubble && !chatOpen}
 				<div
 					transition:fly={{ y: 6, duration: 160 }}
@@ -406,7 +393,6 @@
 				</div>
 			{/if}
 
-			<!-- Live2D WebGL Canvas (trimmed headroom so zero awkward whitespace) -->
 			<div class="relative h-[244px] w-[216px]">
 				<canvas
 					bind:this={canvasEl}
@@ -431,7 +417,6 @@
 				{/if}
 			</div>
 
-			<!-- Sleek Mini Control Pill -->
 			<div class="pointer-events-auto -mt-2 flex items-center gap-1 rounded-full border border-pink-100/90 bg-white/92 px-2 py-1 shadow-md backdrop-blur-md">
 				{#each TOUHOU_CHARACTERS as ch (ch.id)}
 					<button
@@ -464,7 +449,6 @@
 			</div>
 		</div>
 	{:else}
-		<!-- Compact Wake Button (Mobile default / Desktop minimized) -->
 		<button
 			type="button"
 			onclick={() => wakeStage(true)}

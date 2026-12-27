@@ -36,7 +36,6 @@
 	let listKey = $derived(`${data.category || 'all'}-${data.current}-${viewMode}`);
 	let totalPages = $derived(Math.max(1, Math.ceil(data.pageData.total / data.pageData.limit)));
 
-	// Separate pinned announcements cleanly from regular discussion threads on page 1
 	let pinnedPosts = $derived(data.pageData.items.filter((p) => p.is_pinned));
 	let regularPosts = $derived(data.pageData.items.filter((p) => !p.is_pinned));
 
@@ -82,7 +81,6 @@
 		}
 	});
 
-	// Track board/page changes for directional slide animation + smooth scroll back to forum top
 	$effect(() => {
 		const nextCat = data.category;
 		const nextPage = data.current;
@@ -122,7 +120,6 @@
 	style="--board-accent:{activeBoard.accent};--board-dark:{activeBoard.dark};--board-soft:{activeBoard.soft};--board-ring:{activeBoard.ring};--board-grad:{activeBoard.grad};--board-shadow:{activeBoard.shadow}"
 	class="grid scroll-mt-24 grid-cols-1 gap-5 lg:grid-cols-[224px_1fr] lg:items-start"
 >
-	<!-- Left Sticky Board Sidebar (Desktop) / Horizontal Scroll Board Bar (Mobile & Tablet) -->
 	<aside
 		aria-label="论坛板块导航"
 		class="amine-surface min-w-0 p-2.5 lg:sticky lg:top-20 lg:p-3"
@@ -158,9 +155,7 @@
 		</nav>
 	</aside>
 
-	<!-- Right Main Forum Stream -->
 	<div class="min-w-0 space-y-4">
-		<!-- Dynamic Morphing Board Hero Banner -->
 		<div
 			style="background:{activeBoard.grad};box-shadow:0 12px 26px {activeBoard.shadow}, inset 0 1px 0 rgba(255,255,255,0.28)"
 			class="relative overflow-hidden rounded-[20px] px-5 py-5 text-white transition-all duration-300 sm:px-7 sm:py-6"
@@ -211,7 +206,6 @@
 			</div>
 		</div>
 
-		<!-- Dedicated Pinned Notices Strip (cleanly separated from regular discussions) -->
 		{#if !data.error && pinnedPosts.length > 0}
 			<div
 				style="background:linear-gradient(90deg, {activeBoard.soft}, #ffffff 72%);border-color:{activeBoard.ring}"
@@ -241,7 +235,6 @@
 			</div>
 		{/if}
 
-		<!-- Forum Toolbar: Discussion Counter + List / Card View Switcher -->
 		<div class="flex flex-wrap items-center justify-between gap-2.5">
 			<div class="flex items-center gap-2 text-xs font-semibold text-slate-500">
 				<span
@@ -285,7 +278,6 @@
 			</div>
 		</div>
 
-		<!-- Content Area -->
 		{#if data.error}
 			<div class="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-800">
 				加载帖子失败：{data.error}
@@ -301,13 +293,12 @@
 				<p class="text-sm font-bold text-slate-700">
 					「{activeBoard.label}」暂时还没有帖子
 				</p>
-				<p class="mt-1 text-xs text-slate-500">{activeBoard.slogan}</p>
 				<a
 					href={editorHref}
 					style="background:{activeBoard.accent}"
 					class="mt-4 inline-flex items-center gap-1 rounded-full px-5 py-2 text-xs font-bold text-white shadow-sm transition hover:-translate-y-0.5"
 				>
-					＋ 抢先发布第一篇
+					＋ 发布第一篇
 				</a>
 			</div>
 		{:else}
@@ -321,7 +312,6 @@
 										href={postLink(post.id, page.url)}
 										class="thread-row group grid grid-cols-[40px_1fr] items-center gap-3.5 border-b border-slate-100 border-l-[3px] border-l-transparent px-4 py-3.5 transition-colors duration-150 last:border-b-0 sm:grid-cols-[42px_1fr_auto] sm:px-5 sm:py-4"
 									>
-										<!-- Author Avatar -->
 										<div class="h-10 w-10 shrink-0 overflow-hidden rounded-full shadow-xs">
 											{#if post.author?.avatar_url}
 												<img
@@ -342,7 +332,6 @@
 											{/if}
 										</div>
 
-										<!-- Thread Title, Summary, Metadata -->
 										<div class="min-w-0">
 											<div class="flex flex-wrap items-center gap-1.5">
 												{#if post.category}
@@ -392,7 +381,6 @@
 													</div>
 												{/if}
 
-												<!-- Mobile compact metrics -->
 												<span class="ml-auto flex items-center gap-2 sm:hidden">
 													<span>👁 {post.views}</span>
 													<span>♥ {post.likes}</span>
@@ -401,7 +389,6 @@
 											</div>
 										</div>
 
-										<!-- Desktop Right-Side Metrics & Prominent Reply Bubble -->
 										<div class="hidden shrink-0 items-center gap-3 sm:flex">
 											<div class="space-y-0.5 text-right text-[11px] font-medium text-slate-400">
 												<div class="flex items-center justify-end gap-1" title="浏览">
