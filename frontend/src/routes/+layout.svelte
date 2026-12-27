@@ -69,8 +69,8 @@
 	</div>
 {/if}
 
-<div class="min-h-screen px-2.5 py-3 sm:px-6 sm:py-7">
-	<div class="amine-main-card mx-auto flex min-h-[calc(100vh-3.5rem)] max-w-6xl flex-col">
+<div class="min-h-screen px-2 py-2.5 sm:px-4 sm:py-5 lg:px-6">
+	<div class="amine-main-card mx-auto flex min-h-[calc(100vh-2.5rem)] max-w-[1360px] flex-col">
 		<header
 			class="vt-header sticky top-0 z-30 rounded-t-[28px] border-b border-slate-200/75 bg-white/85 px-4 py-3 backdrop-blur-md max-[350px]:px-2.5 sm:px-5 lg:px-8"
 		>

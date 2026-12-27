@@ -42,8 +42,8 @@ body::before {
 	z-index: -1;
 	pointer-events: none;
 	background:
-		linear-gradient(180deg, rgba(255, 245, 249, 0.28) 0%, rgba(236, 246, 255, 0.36) 100%),
-		#eef2f7 url('/bg.webp') center / cover no-repeat;
+		linear-gradient(180deg, rgba(255, 245, 249, 0.22) 0%, rgba(236, 246, 255, 0.28) 100%),
+		#eef2f7 url('/bg.webp?v=2') center / cover no-repeat;
 	will-change: transform;
 }
 
@@ -441,4 +441,49 @@ body::before {
 	border-radius: 0.875rem;
 	margin: 0.85rem 0;
 	box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+}
+
+.prose-amine hr {
+	border: 0;
+	border-top: 1px solid #e2e8f0;
+	margin: 1.25rem 0;
+}
+
+.prose-amine table {
+	width: 100%;
+	border-collapse: collapse;
+	margin: 0.9rem 0;
+	font-size: 0.875rem;
+	overflow: hidden;
+	border-radius: 0.75rem;
+	border: 1px solid #e2e8f0;
+}
+
+.prose-amine th,
+.prose-amine td {
+	border: 1px solid #e2e8f0;
+	padding: 0.5rem 0.75rem;
+	text-align: left;
+}
+
+.prose-amine th {
+	background: #f8fafc;
+	font-weight: 700;
+	color: #334155;
+}
+
+.prose-amine .math-inline {
+	display: inline-block;
+	vertical-align: middle;
+	padding: 0 0.1rem;
+}
+
+.prose-amine .math-display {
+	display: block;
+	margin: 0.9rem 0;
+	padding: 0.5rem 0.75rem;
+	overflow-x: auto;
+	text-align: center;
+	border-radius: 0.75rem;
+	background: rgba(248, 250, 252, 0.75);
 }

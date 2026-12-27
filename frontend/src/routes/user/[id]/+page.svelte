@@ -1,9 +1,11 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { slide } from 'svelte/transition';
 	import { page } from '$app/state';
 	import Pagination from '$lib/components/Pagination.svelte';
 	import { postLink } from '$lib/pagination';
 	import { goto } from '$app/navigation';
+	import { renderMathInElement } from '$lib/markdown/renderMath';
 	import type { PageData } from './$types';
 	import {
 		ApiError,
@@ -56,6 +58,14 @@
 	}
 
 	let renderedBioHtml = $derived(linkifyBioHtml(data.user?.bio_html ?? ''));
+	let bioEl = $state<HTMLElement | null>(null);
+
+	$effect(() => {
+		const html = renderedBioHtml;
+		const el = bioEl;
+		if (!html || !el) return;
+		void tick().then(() => renderMathInElement(el));
+	});
 
 	$effect(() => {
 		stats = data.stats ?? { follower_count: 0, following_count: 0 };
@@ -311,7 +321,7 @@
 						<h2 class="text-sm font-bold text-slate-800">个人简介</h2>
 					</div>
 					{#if renderedBioHtml}
-						<div class="prose-amine break-words text-sm text-slate-700">
+						<div bind:this={bioEl} class="prose-amine break-words text-sm text-slate-700">
 							{@html renderedBioHtml}
 						</div>
 					{:else}

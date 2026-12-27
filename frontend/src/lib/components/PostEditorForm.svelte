@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import {
@@ -9,6 +10,7 @@
 		uploadPublicMedia,
 		type PostPublic
 	} from '$lib/api/client';
+	import { renderMathInElement } from '$lib/markdown/renderMath';
 	import { auth } from '$lib/stores/auth.svelte';
 
 	import { CATEGORIES } from '$lib/config/categories';
@@ -29,8 +31,83 @@
 	let uploading = $state(false);
 	let saving = $state(false);
 	let errorMsg = $state('');
+	let showQuickHelp = $state(false);
+	let textareaEl = $state<HTMLTextAreaElement | null>(null);
+	let previewEl = $state<HTMLElement | null>(null);
 
 	const categories = CATEGORIES;
+
+	type FormatAction = {
+		label: string;
+		title: string;
+		prefix: string;
+		suffix?: string;
+		placeholder: string;
+		block?: boolean;
+	};
+
+	const TOOLBAR_ACTIONS: FormatAction[] = [
+		{ label: 'H2', title: '二级标题', prefix: '## ', placeholder: '小节标题', block: true },
+		{ label: 'B', title: '加粗', prefix: '**', suffix: '**', placeholder: '重点文字' },
+		{ label: 'I', title: '斜体', prefix: '*', suffix: '*', placeholder: '强调文字' },
+		{ label: '引用', title: '引用块', prefix: '> ', placeholder: '引用内容', block: true },
+		{ label: '列表', title: '无序列表', prefix: '- ', placeholder: '列表条目', block: true },
+		{ label: '代码', title: '行内代码', prefix: '`', suffix: '`', placeholder: 'code' },
+		{
+			label: '代码块',
+			title: '多行代码块',
+			prefix: '```\n',
+			suffix: '\n```',
+			placeholder: '在这里粘贴代码',
+			block: true
+		},
+		{ label: '链接', title: '超链接', prefix: '[', suffix: '](https://)', placeholder: '链接文字' },
+		{
+			label: '$ 公式',
+			title: '行内 LaTeX 公式',
+			prefix: '$ ',
+			suffix: ' $',
+			placeholder: 'E = mc^2'
+		},
+		{
+			label: '$$ 块公式',
+			title: '居中块级 LaTeX 公式',
+			prefix: '$$\n',
+			suffix: '\n$$',
+			placeholder: '\\frac{a}{b} = c',
+			block: true
+		}
+	];
+
+	function applyFormat(action: FormatAction) {
+		const el = textareaEl;
+		const suffix = action.suffix ?? '';
+		if (!el) {
+			content = `${content}${content && !content.endsWith('\n') ? '\n' : ''}${action.prefix}${action.placeholder}${suffix}`;
+			return;
+		}
+		const start = el.selectionStart ?? content.length;
+		const end = el.selectionEnd ?? content.length;
+		const selected = content.slice(start, end) || action.placeholder;
+		const needsLeadingNewline =
+			action.block && start > 0 && content[start - 1] !== '\n' ? '\n' : '';
+		const needsTrailingNewline =
+			action.block && end < content.length && content[end] !== '\n' ? '\n' : '';
+		const inserted = `${needsLeadingNewline}${action.prefix}${selected}${suffix}${needsTrailingNewline}`;
+		content = content.slice(0, start) + inserted + content.slice(end);
+		const selStart = start + needsLeadingNewline.length + action.prefix.length;
+		const selEnd = selStart + selected.length;
+		void tick().then(() => {
+			el.focus();
+			el.setSelectionRange(selStart, selEnd);
+		});
+	}
+
+	$effect(() => {
+		if (tab !== 'preview' || !previewHtml || !previewEl) return;
+		const el = previewEl;
+		void tick().then(() => renderMathInElement(el));
+	});
 
 	async function handleImageUpload(event: Event) {
 		const input = event.currentTarget as HTMLInputElement;
@@ -136,12 +213,23 @@
 {:else}
 	<form
 		onsubmit={handleSubmit}
-		class="amine-surface mx-auto w-full max-w-3xl space-y-4 p-6 sm:p-7"
+		class="amine-surface mx-auto w-full max-w-4xl space-y-4 p-6 sm:p-7"
 	>
-		<div class="flex items-center justify-between">
-			<h1 class="text-xl font-extrabold text-slate-800">
-				{initialPost ? '编辑帖子' : '发布新帖'}
-			</h1>
+		<div class="flex flex-wrap items-center justify-between gap-2">
+			<div class="flex flex-wrap items-center gap-3">
+				<h1 class="text-xl font-extrabold text-slate-800">
+					{initialPost ? '编辑帖子' : '发布新帖'}
+				</h1>
+				<a
+					href="/guide"
+					target="_blank"
+					rel="noopener noreferrer"
+					class="inline-flex items-center gap-1 rounded-full bg-[#FFF0F5] px-3 py-1 text-xs font-semibold text-[#F04E7C] ring-1 ring-[#FF6B93]/25 transition hover:bg-pink-100"
+				>
+					<span>📖 Markdown 与公式排版指南</span>
+					<span aria-hidden="true">↗</span>
+				</a>
+			</div>
 			<label class="flex items-center gap-2 text-xs font-medium text-slate-600">
 				<input type="checkbox" bind:checked={isPublished} class="accent-[#F04E7C]" />
 				立即公开发布
@@ -194,9 +282,9 @@
 			class="amine-input w-full rounded-xl px-3.5 py-2 text-sm"
 		/>
 
-		<div class="overflow-hidden rounded-2xl border border-slate-200">
-			<div class="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-xs">
-				<div class="flex gap-1">
+		<div class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+			<div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+				<div class="flex items-center gap-1">
 					<button
 						type="button"
 						onclick={() => (tab = 'write')}
@@ -216,7 +304,14 @@
 						效果预览
 					</button>
 				</div>
-				<div class="flex items-center gap-2">
+				<div class="flex flex-wrap items-center gap-2">
+					<button
+						type="button"
+						onclick={() => (showQuickHelp = !showQuickHelp)}
+						class="cursor-pointer rounded-lg px-2.5 py-1 font-medium text-slate-600 transition hover:bg-white hover:text-[#F04E7C]"
+					>
+						{showQuickHelp ? '收起语法速查' : '语法速查'}
+					</button>
 					<label class="cursor-pointer rounded-lg bg-white px-2.5 py-1 font-semibold text-slate-600 ring-1 ring-slate-200 transition hover:text-[#F04E7C]">
 						{uploading ? '上传中…' : '插入图片或附件'}
 						<input
@@ -227,22 +322,79 @@
 							class="hidden"
 						/>
 					</label>
-					<span class="hidden text-slate-400 sm:inline">单个文件最多 10 MB</span>
+					<span class="hidden text-slate-400 sm:inline">单文件 ≤ 10 MB</span>
 				</div>
 			</div>
 
 			{#if tab === 'write'}
+				<div class="flex flex-wrap items-center gap-1 border-b border-slate-100 bg-slate-50/50 px-2.5 py-1.5">
+					{#each TOOLBAR_ACTIONS as action (action.label)}
+						<button
+							type="button"
+							title={action.title}
+							onclick={() => applyFormat(action)}
+							class="cursor-pointer rounded-md px-2 py-1 text-xs font-medium text-slate-600 transition hover:bg-white hover:text-[#F04E7C] hover:shadow-2xs {action.label === 'B'
+								? 'font-extrabold'
+								: action.label === 'I'
+									? 'italic'
+									: ''}"
+						>
+							{action.label}
+						</button>
+					{/each}
+				</div>
+			{/if}
+
+			{#if showQuickHelp}
+				<div class="grid gap-2 border-b border-pink-100 bg-[#FFF8FB] px-3.5 py-3 text-xs text-slate-600 sm:grid-cols-2 lg:grid-cols-3">
+					<div>
+						<span class="font-semibold text-slate-700">标题 / 加粗：</span>
+						<code class="rounded bg-white px-1 py-0.5 text-[11px] text-[#F04E7C]">## 标题</code>
+						<code class="ml-1 rounded bg-white px-1 py-0.5 text-[11px] text-[#F04E7C]">**粗体**</code>
+					</div>
+					<div>
+						<span class="font-semibold text-slate-700">引用 / 列表：</span>
+						<code class="rounded bg-white px-1 py-0.5 text-[11px] text-[#F04E7C]">&gt; 引用</code>
+						<code class="ml-1 rounded bg-white px-1 py-0.5 text-[11px] text-[#F04E7C]">- 项目</code>
+					</div>
+					<div>
+						<span class="font-semibold text-slate-700">链接 / 图片：</span>
+						<code class="rounded bg-white px-1 py-0.5 text-[11px] text-[#F04E7C]">[名称](URL)</code>
+					</div>
+					<div>
+						<span class="font-semibold text-slate-700">行内公式：</span>
+						<code class="rounded bg-white px-1 py-0.5 text-[11px] text-[#F04E7C]">$ \frac&#123;a&#125;&#123;b&#125; $</code>
+					</div>
+					<div>
+						<span class="font-semibold text-slate-700">块级公式：</span>
+						<code class="rounded bg-white px-1 py-0.5 text-[11px] text-[#F04E7C]">$$ E = mc^2 $$</code>
+					</div>
+					<div>
+						<a
+							href="/guide"
+							target="_blank"
+							rel="noopener noreferrer"
+							class="font-bold text-[#F04E7C] underline-offset-2 hover:underline"
+						>
+							查看完整公告指南（含表格、代码与公式示例）→
+						</a>
+					</div>
+				</div>
+			{/if}
+
+			{#if tab === 'write'}
 				<textarea
+					bind:this={textareaEl}
 					id="post-content"
 					name="content"
 					bind:value={content}
 					required
-					rows={12}
-					placeholder="支持 Markdown 语法..."
+					rows={13}
+					placeholder="支持 Markdown 排版与 LaTeX 数学公式（行内 $ E = mc^2 $，块级 $$ ... $$），不会写可点上方「语法速查」或「排版指南」..."
 					class="block w-full resize-y p-4 font-mono text-sm leading-relaxed outline-none"
 				></textarea>
 			{:else}
-				<div class="prose-amine min-h-64 p-4 text-sm text-slate-800">
+				<div bind:this={previewEl} class="prose-amine min-h-64 p-4 text-sm text-slate-800">
 					{#if loadingPreview}
 						<p class="text-slate-400">正在渲染预览...</p>
 					{:else if previewHtml}

@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { page } from '$app/state';
 	import { returnLink } from '$lib/pagination';
 	import { goto } from '$app/navigation';
 	import type { PageData } from './$types';
+	import { renderMathInElement } from '$lib/markdown/renderMath';
 	import {
 		ApiError,
 		createComment,
@@ -34,6 +35,14 @@
 	let replyText = $state('');
 	let submittingComment = $state(false);
 	let actionError = $state('');
+	let contentEl = $state<HTMLElement | null>(null);
+
+	$effect(() => {
+		const html = post?.content_html;
+		const el = contentEl;
+		if (!html || !el) return;
+		void tick().then(() => renderMathInElement(el));
+	});
 
 	// Only count a real view when the user actually navigates onto the page (not on hover preload)
 	onMount(() => {
@@ -329,7 +338,10 @@
 			</div>
 
 			<!-- Server-side pre-rendered and ammonia-sanitized HTML -->
-			<div class="prose-amine mt-7 border-t border-slate-100 pt-7 text-[15px] text-slate-800">
+			<div
+				bind:this={contentEl}
+				class="prose-amine mt-7 border-t border-slate-100 pt-7 text-[15px] text-slate-800"
+			>
 				{@html post.content_html}
 			</div>
 
