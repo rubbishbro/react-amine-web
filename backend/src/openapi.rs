@@ -20,6 +20,7 @@ use crate::{
             self, DeletedMessageResponse, DmMessageOut, DmThreadSummary, MarkedReadResponse,
             PresenceResponse, ReadMessagesRequest, SendMessageRequest, WsTicketResponse,
         },
+        draw,
         health::{self, HealthResponse},
         interact::{
             self, FavoriteToggleResponse, LikeToggleResponse, MyInteractionStatus,
@@ -51,6 +52,12 @@ use crate::{
     ),
     paths(
         health::health,
+        draw::current,
+        draw::create,
+        draw::view,
+        draw::join,
+        draw::act,
+        draw::replay,
         auth::browser_login,
         auth::refresh_session,
         auth::logout_session,

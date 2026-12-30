@@ -1,4 +1,4 @@
-mod endpoint;
+pub(crate) mod endpoint;
 
 use axum::{Json, extract::State};
 use ring::{aead, hkdf};

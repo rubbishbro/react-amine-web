@@ -25,6 +25,7 @@
 		{ href: '/', label: '社区首页' },
 		{ href: '/posts', label: '帖子' },
 		{ href: '/anime', label: '季度新番' },
+		{ href: '/draw', label: '你画我猜' },
 		{ href: '/about', label: '社团介绍' }
 	];
 
@@ -362,7 +363,7 @@
 	</div>
 
 	<BackToTop />
-	{#if !page.url.pathname.startsWith('/messages')}
+	{#if !page.url.pathname.startsWith('/messages') && page.url.pathname !== '/draw'}
 		<MascotWidget />
 	{/if}
 	<ImageLightbox />

@@ -1406,6 +1406,222 @@
         }
       }
     },
+    "/api/v1/draw/rooms": {
+      "get": {
+        "tags": [
+          "draw"
+        ],
+        "operationId": "current",
+        "responses": {
+          "200": {
+            "description": "Current room or null",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DrawView"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "draw"
+        ],
+        "operationId": "create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DrawCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Create a private room",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrawView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/draw/rooms/{code}": {
+      "get": {
+        "tags": [
+          "draw"
+        ],
+        "operationId": "view",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private snapshot, null if unchanged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DrawView"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "draw"
+        ],
+        "operationId": "act",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DrawAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated snapshot, null on leave",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DrawView"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/draw/rooms/{code}/join": {
+      "post": {
+        "tags": [
+          "draw"
+        ],
+        "operationId": "join",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Join by code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrawView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/draw/rooms/{code}/replay/{round}": {
+      "get": {
+        "tags": [
+          "draw"
+        ],
+        "operationId": "replay",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "round",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Completed match round, participants only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrawReplay"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/health": {
       "get": {
         "tags": [
@@ -2966,6 +3182,56 @@
           }
         }
       },
+      "BoardEdit": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "stroke",
+              "type"
+            ],
+            "properties": {
+              "stroke": {
+                "$ref": "#/components/schemas/DrawStroke"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "stroke"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "undo"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "clear"
+                ]
+              }
+            }
+          }
+        ]
+      },
       "BrowserLoginRequest": {
         "type": "object",
         "required": [
@@ -3305,6 +3571,556 @@
           },
           "url": {
             "type": "string"
+          }
+        }
+      },
+      "DrawAction": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "turn",
+              "type"
+            ],
+            "properties": {
+              "turn": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "start"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "turn",
+              "index",
+              "type"
+            ],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "turn": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "choose"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "turn",
+              "stroke",
+              "type"
+            ],
+            "properties": {
+              "stroke": {
+                "$ref": "#/components/schemas/DrawStroke"
+              },
+              "turn": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "stroke"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "turn",
+              "type"
+            ],
+            "properties": {
+              "turn": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "undo"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "turn",
+              "type"
+            ],
+            "properties": {
+              "turn": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "clear"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "turn",
+              "text",
+              "type"
+            ],
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "turn": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "guess"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "turn",
+              "text",
+              "type"
+            ],
+            "properties": {
+              "ask": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32"
+              },
+              "text": {
+                "type": "string"
+              },
+              "turn": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "chat"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "turn",
+              "type"
+            ],
+            "properties": {
+              "turn": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "skip"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "leave"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "DrawBot": {
+        "type": "object",
+        "required": [
+          "name",
+          "base_url",
+          "model",
+          "api_key",
+          "vision"
+        ],
+        "properties": {
+          "api_key": {
+            "type": "string",
+            "writeOnly": true
+          },
+          "base_url": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "vision": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DrawChat": {
+        "type": "object",
+        "required": [
+          "id",
+          "player_id",
+          "name",
+          "round",
+          "text",
+          "notice"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          },
+          "notice": {
+            "type": "boolean"
+          },
+          "player_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "round": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "DrawCreate": {
+        "type": "object",
+        "required": [
+          "theme",
+          "bots"
+        ],
+        "properties": {
+          "bots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DrawBot"
+            }
+          },
+          "theme": {
+            "$ref": "#/components/schemas/Theme"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DrawEvent": {
+        "type": "object",
+        "required": [
+          "at_ms",
+          "name",
+          "text",
+          "correct"
+        ],
+        "properties": {
+          "at_ms": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "correct": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "DrawFrame": {
+        "type": "object",
+        "required": [
+          "at_ms",
+          "edit"
+        ],
+        "properties": {
+          "at_ms": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "edit": {
+            "$ref": "#/components/schemas/BoardEdit"
+          }
+        }
+      },
+      "DrawPhase": {
+        "type": "string",
+        "enum": [
+          "lobby",
+          "choosing",
+          "drawing",
+          "break",
+          "finished"
+        ]
+      },
+      "DrawPlayer": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "bot",
+          "score",
+          "guesses",
+          "solved"
+        ],
+        "properties": {
+          "bot": {
+            "type": "boolean"
+          },
+          "guesses": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "score": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "solved": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DrawReplay": {
+        "type": "object",
+        "required": [
+          "drawer",
+          "frames",
+          "events",
+          "duration_ms"
+        ],
+        "properties": {
+          "answer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "drawer": {
+            "type": "string"
+          },
+          "duration_ms": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DrawEvent"
+            }
+          },
+          "frames": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DrawFrame"
+            }
+          }
+        }
+      },
+      "DrawStroke": {
+        "type": "object",
+        "required": [
+          "color",
+          "size",
+          "points"
+        ],
+        "properties": {
+          "color": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "DrawView": {
+        "type": "object",
+        "required": [
+          "code",
+          "host",
+          "theme",
+          "revision",
+          "turn",
+          "round",
+          "total",
+          "phase",
+          "remaining_ms",
+          "drawer",
+          "players",
+          "choices",
+          "strokes",
+          "events",
+          "chat",
+          "can_replay"
+        ],
+        "properties": {
+          "answer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "can_replay": {
+            "type": "boolean"
+          },
+          "chat": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DrawChat"
+            }
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "code": {
+            "type": "string"
+          },
+          "drawer": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DrawEvent"
+            }
+          },
+          "host": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "phase": {
+            "$ref": "#/components/schemas/DrawPhase"
+          },
+          "players": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DrawPlayer"
+            }
+          },
+          "remaining_ms": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "replying": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "round": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "strokes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DrawStroke"
+            }
+          },
+          "theme": {
+            "$ref": "#/components/schemas/Theme"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "turn": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
       },
@@ -4384,6 +5200,13 @@
             ]
           }
         }
+      },
+      "Theme": {
+        "type": "string",
+        "enum": [
+          "school",
+          "animals"
+        ]
       },
       "UnreadCountResponse": {
         "type": "object",

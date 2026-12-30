@@ -3,6 +3,7 @@ pub mod anime;
 pub mod auth;
 pub mod comments;
 pub mod dm;
+pub mod draw;
 pub mod health;
 pub mod interact;
 pub mod mascot;
@@ -25,6 +26,10 @@ use crate::state::AppState;
 pub fn api_v1_router() -> Router<AppState> {
     Router::new()
         .route("/health", get(health::health))
+        .route("/draw/rooms", get(draw::current).post(draw::create))
+        .route("/draw/rooms/{code}", get(draw::view).post(draw::act))
+        .route("/draw/rooms/{code}/join", post(draw::join))
+        .route("/draw/rooms/{code}/replay/{round}", get(draw::replay))
         // Auth
         .route("/auth/login", post(auth::browser_login))
         .route("/auth/refresh", post(auth::refresh_session))

@@ -1,0 +1,882 @@
+use super::{
+    SEATS,
+    ai::{Bot, Job, Reply},
+    timeline::{BoardEdit, Chat, DrawChat, DrawReplay},
+};
+use crate::{auth_extract::UserRow, error::AppError};
+use rand::seq::SliceRandom;
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{HashMap, VecDeque},
+    sync::Arc,
+    time::{Duration, Instant},
+};
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+const MAX_GUESSES: u8 = 3;
+const MAX_STROKES: usize = 200;
+const DRAW_SECONDS: u64 = 60;
+const SELECT_SECONDS: u64 = 20;
+const BREAK_SECONDS: u64 = 8;
+
+#[derive(Clone, Copy, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Theme {
+    School,
+    Animals,
+}
+
+#[derive(Deserialize)]
+struct Dictionary {
+    words: Vec<Word>,
+}
+
+#[derive(Deserialize)]
+struct Word {
+    word: String,
+    #[serde(default)]
+    alias: Vec<String>,
+}
+
+fn normalized(text: &str) -> String {
+    text.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+impl Word {
+    fn matches(&self, text: &str, exact: bool) -> bool {
+        let input = normalized(text);
+        std::iter::once(&self.word).chain(&self.alias).any(|s| {
+            let word = normalized(s);
+            !word.is_empty()
+                && if exact {
+                    input == word
+                } else {
+                    input.contains(&word)
+                }
+        })
+    }
+}
+
+impl Theme {
+    fn deck(self) -> Vec<Word> {
+        let data = match self {
+            Self::School => include_str!("words/school-items.json"),
+            Self::Animals => include_str!("words/animals.json"),
+        };
+        serde_json::from_str::<Dictionary>(data)
+            .expect("bundled dictionary")
+            .words
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+pub struct DrawStroke {
+    pub color: u8,
+    pub size: u8,
+    pub points: Vec<[u16; 2]>,
+}
+
+impl DrawStroke {
+    pub fn valid(&self) -> bool {
+        self.color <= 8
+            && (1..=32).contains(&self.size)
+            && (1..=400).contains(&self.points.len())
+            && self.points.iter().all(|&[x, y]| x <= 640 && y <= 400)
+    }
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum DrawAction {
+    Start {
+        turn: u32,
+    },
+    Choose {
+        turn: u32,
+        index: usize,
+    },
+    Stroke {
+        turn: u32,
+        stroke: DrawStroke,
+    },
+    Undo {
+        turn: u32,
+    },
+    Clear {
+        turn: u32,
+    },
+    Guess {
+        turn: u32,
+        text: String,
+    },
+    Chat {
+        turn: u32,
+        text: String,
+        ask: Option<i32>,
+    },
+    Skip {
+        turn: u32,
+    },
+    Leave,
+}
+
+#[derive(Clone, Serialize, ToSchema)]
+pub struct DrawPlayer {
+    id: i32,
+    name: String,
+    bot: bool,
+    score: u16,
+    guesses: u8,
+    solved: bool,
+}
+
+impl DrawPlayer {
+    fn new(id: i32, name: String) -> Self {
+        Self {
+            id,
+            name,
+            bot: id < 0,
+            score: 0,
+            guesses: 0,
+            solved: false,
+        }
+    }
+}
+
+#[derive(Clone, Serialize, ToSchema)]
+pub struct DrawEvent {
+    at_ms: u32,
+    name: String,
+    text: String,
+    correct: bool,
+}
+
+#[derive(Serialize, ToSchema, Copy, Clone, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum DrawPhase {
+    Lobby,
+    Choosing,
+    Drawing,
+    Break,
+    Finished,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct DrawView {
+    code: String,
+    host: i32,
+    theme: Theme,
+    revision: u32,
+    turn: u32,
+    round: usize,
+    total: usize,
+    phase: DrawPhase,
+    remaining_ms: u32,
+    drawer: i32,
+    players: Vec<DrawPlayer>,
+    choices: Vec<String>,
+    answer: Option<String>,
+    strokes: Vec<DrawStroke>,
+    events: Vec<DrawEvent>,
+    chat: Vec<DrawChat>,
+    replying: Option<i32>,
+    can_replay: bool,
+}
+
+struct Agent {
+    bot: Arc<Bot>,
+    busy: bool,
+    seen: u32,
+    ready: Instant,
+}
+
+pub(crate) struct Room {
+    pub id: Uuid,
+    code: String,
+    pub host: i32,
+    pub host_seen: Instant,
+    theme: Theme,
+    pub revision: u32,
+    pub turn: u32,
+    round: usize,
+    phase: DrawPhase,
+    deadline: Instant,
+    players: Vec<DrawPlayer>,
+    agents: HashMap<i32, Agent>,
+    order: VecDeque<i32>,
+    deck: Vec<Word>,
+    drawer: i32,
+    word: Option<Word>,
+    strokes: Vec<DrawStroke>,
+    pending: VecDeque<DrawStroke>,
+    board_version: u32,
+    events: Vec<DrawEvent>,
+    chat: Chat,
+    replying: Option<i32>,
+    last_mention: Option<Instant>,
+    replays: Vec<DrawReplay>,
+    participants: Vec<i32>,
+}
+
+impl Room {
+    pub fn new(code: String, host: i32, name: String, theme: Theme, bots: Vec<Bot>) -> Self {
+        let now = Instant::now();
+        let mut chat = Chat::default();
+        chat.join(host, &name, 0);
+        let mut players = vec![DrawPlayer::new(host, name)];
+        let mut agents = HashMap::new();
+        for (i, bot) in bots.into_iter().enumerate() {
+            let id = -(i as i32 + 1);
+            players.push(DrawPlayer::new(id, bot.name.clone()));
+            agents.insert(
+                id,
+                Agent {
+                    bot: Arc::new(bot),
+                    busy: false,
+                    seen: 0,
+                    ready: now,
+                },
+            );
+        }
+        Self {
+            id: Uuid::new_v4(),
+            code,
+            host,
+            host_seen: now,
+            theme,
+            revision: 1,
+            turn: 0,
+            round: 0,
+            phase: DrawPhase::Lobby,
+            deadline: now,
+            players,
+            agents,
+            order: VecDeque::new(),
+            deck: vec![],
+            drawer: 0,
+            word: None,
+            strokes: vec![],
+            pending: VecDeque::new(),
+            board_version: 0,
+            events: vec![],
+            chat,
+            replying: None,
+            last_mention: None,
+            replays: vec![],
+            participants: vec![],
+        }
+    }
+
+    pub fn contains(&self, id: i32) -> bool {
+        self.players.iter().any(|p| p.id == id)
+    }
+
+    pub fn visit(&mut self, id: i32) {
+        if self.host == id {
+            self.host_seen = Instant::now();
+        }
+    }
+
+    pub fn snapshot(&mut self, id: i32) -> DrawView {
+        self.visit(id);
+        let choosing = self.phase == DrawPhase::Choosing && id == self.drawer;
+        let reveal =
+            id == self.drawer || matches!(self.phase, DrawPhase::Break | DrawPhase::Finished);
+        DrawView {
+            code: self.code.clone(),
+            host: self.host,
+            theme: self.theme,
+            revision: self.revision,
+            turn: self.turn,
+            round: self.round,
+            total: self.round + self.order.len(),
+            phase: self.phase,
+            remaining_ms: self
+                .deadline
+                .saturating_duration_since(Instant::now())
+                .as_millis() as u32,
+            drawer: self.drawer,
+            players: self.players.clone(),
+            choices: if choosing {
+                self.deck.iter().take(3).map(|w| w.word.clone()).collect()
+            } else {
+                vec![]
+            },
+            answer: self
+                .word
+                .as_ref()
+                .filter(|_| reveal)
+                .map(|w| w.word.clone()),
+            strokes: self.strokes.clone(),
+            events: self.events.clone(),
+            chat: self.chat.visible(id),
+            replying: self.replying,
+            can_replay: self.phase == DrawPhase::Finished && self.participants.contains(&id),
+        }
+    }
+
+    pub fn replay(&self, id: i32, round: usize) -> Option<DrawReplay> {
+        if self.phase != DrawPhase::Finished
+            || !self.contains(id)
+            || !self.participants.contains(&id)
+        {
+            return None;
+        }
+        self.replays.get(round.checked_sub(1)?).cloned()
+    }
+
+    pub fn join(&mut self, user: &UserRow) -> Result<(), AppError> {
+        if self.players.len() >= SEATS
+            || !matches!(self.phase, DrawPhase::Lobby | DrawPhase::Finished)
+        {
+            return Err(AppError::Conflict("房间已满或对局进行中".into()));
+        }
+        self.players
+            .push(DrawPlayer::new(user.id, user.username.clone()));
+        self.chat.join(user.id, &user.username, 0);
+        self.revision += 1;
+        Ok(())
+    }
+
+    pub fn leave(&mut self, id: i32) {
+        if let Some(player) = self.players.iter().find(|p| p.id == id) {
+            self.chat.leave(id, &player.name, self.round);
+        }
+        self.participants.retain(|p| *p != id);
+        self.players.retain(|p| p.id != id);
+        self.order.retain(|&p| p != id);
+        if self.players.len() < 2 && !matches!(self.phase, DrawPhase::Lobby | DrawPhase::Finished) {
+            self.order.clear();
+            self.finish();
+        } else if matches!(self.phase, DrawPhase::Choosing | DrawPhase::Drawing)
+            && (self.drawer == id || self.all_done())
+        {
+            self.finish();
+        } else if self.phase == DrawPhase::Break && self.order.is_empty() {
+            self.phase = DrawPhase::Finished;
+        }
+        self.revision += 1;
+    }
+
+    fn start_turn(&mut self) {
+        self.replying = None;
+        self.drawer = self.order.pop_front().expect("remaining player");
+        let name = self
+            .players
+            .iter()
+            .find(|p| p.id == self.drawer)
+            .expect("drawer")
+            .name
+            .clone();
+        self.replays.push(DrawReplay::new(name));
+        self.round += 1;
+        self.turn += 1;
+        self.word = None;
+        self.strokes.clear();
+        self.pending.clear();
+        self.board_version = 0;
+        self.events.clear();
+        for p in &mut self.players {
+            p.guesses = 0;
+            p.solved = false;
+        }
+        self.deck.shuffle(&mut rand::rng());
+        self.phase = DrawPhase::Choosing;
+        self.deadline = Instant::now() + Duration::from_secs(SELECT_SECONDS);
+        if self.drawer < 0 {
+            self.choose(0);
+        }
+        self.revision += 1;
+    }
+
+    fn choose(&mut self, index: usize) {
+        self.word = Some(self.deck.swap_remove(index));
+        self.phase = DrawPhase::Drawing;
+        let now = Instant::now();
+        self.deadline = now + Duration::from_secs(DRAW_SECONDS);
+        for (id, a) in &mut self.agents {
+            a.seen = 0;
+            a.busy = false;
+            a.ready = if *id == self.drawer {
+                now
+            } else {
+                now + Duration::from_secs(7)
+            };
+        }
+        self.revision += 1;
+    }
+
+    fn elapsed_ms(&self) -> u32 {
+        if self.phase != DrawPhase::Drawing {
+            return 0;
+        }
+        Duration::from_secs(DRAW_SECONDS)
+            .saturating_sub(self.deadline.saturating_duration_since(Instant::now()))
+            .as_millis() as u32
+    }
+
+    fn edit(&mut self, edit: BoardEdit) {
+        let ms = self.elapsed_ms();
+        self.replays
+            .last_mut()
+            .expect("active round")
+            .record(ms, edit.clone(), &self.strokes);
+        match edit {
+            BoardEdit::Stroke { stroke } => self.strokes.push(stroke),
+            BoardEdit::Undo => {
+                self.strokes.pop();
+            }
+            BoardEdit::Clear => self.strokes.clear(),
+        }
+        self.board_version += 1;
+        self.revision += 1;
+    }
+
+    fn finish(&mut self) {
+        if matches!(self.phase, DrawPhase::Choosing | DrawPhase::Drawing) {
+            let ms = self.elapsed_ms();
+            self.replays.last_mut().expect("active round").finish(
+                self.word.as_ref().map(|w| w.word.clone()),
+                &self.events,
+                ms,
+            );
+        }
+        self.phase = if self.order.is_empty() {
+            DrawPhase::Finished
+        } else {
+            DrawPhase::Break
+        };
+        self.deadline = Instant::now() + Duration::from_secs(BREAK_SECONDS);
+        self.revision += 1;
+    }
+
+    fn all_done(&self) -> bool {
+        self.players
+            .iter()
+            .all(|p| p.id == self.drawer || p.solved || p.guesses >= MAX_GUESSES)
+    }
+
+    fn guess(&mut self, id: i32, text: String) -> Result<(), AppError> {
+        let at_ms = self.elapsed_ms();
+        let points = 5_u16
+            .saturating_sub(self.players.iter().filter(|p| p.solved).count() as u16)
+            .max(1);
+        let p = self
+            .players
+            .iter_mut()
+            .find(|p| p.id == id)
+            .expect("member");
+        if p.id == self.drawer || p.solved || p.guesses >= MAX_GUESSES {
+            return Err(AppError::Forbidden("本轮无法继续猜词".into()));
+        }
+        let text = text.trim();
+        if text.is_empty() || text.chars().count() > 32 || text.chars().any(char::is_control) {
+            return Err(AppError::BadRequest("请输入 1～32 字的答案".into()));
+        }
+        let w = self.word.as_ref().expect("active word");
+        let correct = w.matches(text, true);
+        p.guesses += 1;
+        self.events.push(DrawEvent {
+            at_ms,
+            name: p.name.clone(),
+            correct,
+            text: if correct {
+                format!("猜对了！ +{points} 分")
+            } else if w.matches(text, false) {
+                "猜错了".into()
+            } else {
+                text.into()
+            },
+        });
+        if correct {
+            p.solved = true;
+            p.score += points;
+            if let Some(drawer) = self.players.iter_mut().find(|p| p.id == self.drawer) {
+                drawer.score += 1;
+            }
+        }
+        self.revision += 1;
+        if self.all_done() {
+            self.finish();
+        }
+        Ok(())
+    }
+
+    fn spoiler(&self, text: &str) -> bool {
+        match self.phase {
+            DrawPhase::Choosing => self.deck.iter().take(3).any(|w| w.matches(text, false)),
+            DrawPhase::Drawing => self.word.as_ref().is_some_and(|w| w.matches(text, false)),
+            _ => false,
+        }
+    }
+
+    pub fn message(
+        &mut self,
+        id: i32,
+        turn: u32,
+        text: &str,
+        ask: Option<i32>,
+    ) -> Result<Option<Arc<Bot>>, AppError> {
+        if self.turn != turn {
+            return Err(AppError::Conflict("已换轮，请重新发送".into()));
+        }
+        if text.len() > 480 {
+            return Err(AppError::BadRequest("聊天内容最多 120 字".into()));
+        }
+        let player = self
+            .players
+            .iter()
+            .find(|p| p.id == id)
+            .ok_or_else(|| AppError::Forbidden("请先加入房间".into()))?;
+        let private = self.spoiler(text);
+        let mut shown = text.trim().to_owned();
+        let mut job = None;
+        if let Some(target) = ask {
+            if self.host != id {
+                return Err(AppError::Forbidden("只有房主可以邀请 AI 回复".into()));
+            }
+            if private && (id == self.drawer || player.solved) {
+                return Err(AppError::BadRequest("请勿向 AI 提示本轮题词".into()));
+            }
+            let agent = self
+                .agents
+                .get(&target)
+                .ok_or_else(|| AppError::BadRequest("没有这位 AI 玩家".into()))?;
+            if self.replying.is_some()
+                || self
+                    .last_mention
+                    .is_some_and(|t| t.elapsed() < Duration::from_secs(10))
+            {
+                return Err(AppError::TooManyRequests {
+                    detail: "请等待 AI 回复，每 10 秒最多邀请一次".into(),
+                    retry_after: 10,
+                });
+            }
+            if shown.is_empty() {
+                return Err(AppError::BadRequest("请输入聊天内容".into()));
+            }
+            shown = format!("@{} {}", agent.bot.name, shown);
+            job = Some(agent.bot.clone());
+        }
+        self.chat
+            .send(id, &player.name, self.round, &shown, private)?;
+        if ask.is_some() {
+            self.replying = ask;
+            self.last_mention = Some(Instant::now());
+        }
+        self.revision += 1;
+        Ok(job)
+    }
+
+    pub fn receive_chat(&mut self, target: i32, reply: Option<String>) {
+        if self.replying != Some(target) {
+            return;
+        }
+        self.replying = None;
+        let agent = &self.agents[&target];
+        let reply = reply.filter(|s| !self.spoiler(s));
+        self.chat
+            .bot_reply(target, &agent.bot.name, self.round, reply);
+        self.revision += 1;
+    }
+
+    pub fn apply(&mut self, id: i32, action: DrawAction) -> Result<(), AppError> {
+        use DrawAction::*;
+        use DrawPhase::*;
+        let now = Instant::now();
+        let active = self.phase == Drawing && now < self.deadline;
+        let pen = active && self.drawer == id;
+        match action {
+            Start { turn }
+                if id == self.host
+                    && turn == self.turn
+                    && matches!(self.phase, Lobby | Finished) =>
+            {
+                if self.players.len() < 2 {
+                    return Err(AppError::Conflict(
+                        "至少需要 2 位玩家，可以邀请好友或添加 AI".into(),
+                    ));
+                }
+                for p in &mut self.players {
+                    p.score = 0;
+                }
+                self.round = 0;
+                self.replays.clear();
+                self.participants = self.players.iter().map(|p| p.id).collect();
+                self.order = self.players.iter().map(|p| p.id).collect();
+                self.deck = self.theme.deck();
+                self.start_turn();
+            }
+            Choose { turn, index }
+                if turn == self.turn
+                    && self.phase == Choosing
+                    && id == self.drawer
+                    && index < 3
+                    && now < self.deadline =>
+            {
+                self.choose(index)
+            }
+            Skip { turn }
+                if id == self.host
+                    && turn == self.turn
+                    && matches!(self.phase, Choosing | Drawing) =>
+            {
+                self.finish()
+            }
+            Guess { turn, text } if turn == self.turn && active => self.guess(id, text)?,
+            Stroke { turn, stroke } if pen && turn == self.turn => {
+                if !stroke.valid() || self.strokes.len() >= MAX_STROKES {
+                    return Err(AppError::BadRequest(
+                        "笔画无效或已达 200 笔，请撤销或清空".into(),
+                    ));
+                }
+                self.edit(BoardEdit::Stroke { stroke });
+                return Ok(());
+            }
+            Undo { turn } if pen && turn == self.turn => {
+                self.edit(BoardEdit::Undo);
+                return Ok(());
+            }
+            Clear { turn } if pen && turn == self.turn => {
+                self.edit(BoardEdit::Clear);
+                return Ok(());
+            }
+            _ => return Err(AppError::Forbidden("当前回合无法执行此操作".into())),
+        }
+        self.revision += 1;
+        Ok(())
+    }
+
+    pub fn tick(&mut self) -> Vec<(i32, Job)> {
+        use DrawPhase::*;
+        let present = self.host_seen.elapsed() < Duration::from_secs(30);
+        if Instant::now() >= self.deadline {
+            match self.phase {
+                Choosing => self.choose(0),
+                Drawing => self.finish(),
+                Break if present => self.start_turn(),
+                _ => {}
+            }
+        }
+        let mut jobs = vec![];
+        if self.phase != Drawing {
+            return jobs;
+        }
+        for _ in 0..2 {
+            if let Some(stroke) = self.pending.pop_front() {
+                self.edit(BoardEdit::Stroke { stroke });
+            }
+        }
+        // start_turn can set a new AI artist's ready time during this tick.
+        let now = Instant::now();
+        if !present || self.deadline.saturating_duration_since(now) < Duration::from_secs(3) {
+            return jobs;
+        }
+        for (id, a) in &mut self.agents {
+            if a.busy || now < a.ready {
+                continue;
+            }
+            let job = if *id == self.drawer {
+                if a.seen != 0 {
+                    continue;
+                }
+                a.seen = 1;
+                Job::Draw(a.bot.clone(), self.word.as_ref().unwrap().word.clone())
+            } else {
+                let p = self.players.iter().find(|p| p.id == *id).unwrap();
+                if p.solved
+                    || p.guesses >= MAX_GUESSES
+                    || self.strokes.is_empty()
+                    || a.seen == self.board_version
+                    || !self.pending.is_empty()
+                {
+                    continue;
+                }
+                a.seen = self.board_version;
+                Job::Guess(a.bot.clone(), self.theme, self.strokes.clone())
+            };
+            a.busy = true;
+            jobs.push((*id, job));
+        }
+        jobs
+    }
+
+    pub fn respond(&mut self, id: i32, reply: Result<Reply, &'static str>) {
+        if self.phase != DrawPhase::Drawing || Instant::now() >= self.deadline {
+            return;
+        }
+        let at_ms = self.elapsed_ms();
+        let a = self.agents.get_mut(&id).unwrap();
+        a.busy = false;
+        a.ready = Instant::now() + Duration::from_secs(13);
+        match reply {
+            Ok(Reply::Sketch(lines)) => self.pending = lines.into(),
+            Ok(Reply::Guess(word)) => {
+                let _ = self.guess(id, word);
+            }
+            Err(message) => {
+                self.events.push(DrawEvent {
+                    at_ms,
+                    name: a.bot.name.clone(),
+                    text: message.into(),
+                    correct: false,
+                });
+                self.revision += 1;
+                if id == self.drawer {
+                    self.finish();
+                } else {
+                    // Stop charging a failing provider for the remainder of this turn.
+                    self.players
+                        .iter_mut()
+                        .find(|p| p.id == id)
+                        .unwrap()
+                        .guesses = MAX_GUESSES;
+                    if self.all_done() {
+                        self.finish();
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::ai::test_bot;
+    use super::*;
+
+    fn match_with_ai() -> Room {
+        let bot = test_bot("vision", "https://example.org/v1/chat/completions");
+        let mut room = Room::new("ABCDEF".into(), 1, "host".into(), Theme::School, vec![bot]);
+        room.apply(1, DrawAction::Start { turn: 0 }).unwrap();
+        room
+    }
+
+    #[test]
+    fn ai_guesses_then_draws_once_and_results_are_private() {
+        let mut room = match_with_ai();
+        let view = serde_json::to_string(&room.snapshot(1)).unwrap();
+        assert!(!view.contains("key-vision") && !view.contains("example.org"));
+        room.apply(1, DrawAction::Choose { turn: 1, index: 0 })
+            .unwrap();
+        let word = room.snapshot(1).answer.unwrap();
+        let line = DrawStroke {
+            color: 0,
+            size: 5,
+            points: vec![[1, 1], [2, 2]],
+        };
+        room.agents.get_mut(&-1).unwrap().ready = Instant::now();
+        assert!(room.tick().is_empty());
+        room.apply(
+            1,
+            DrawAction::Stroke {
+                turn: 1,
+                stroke: line.clone(),
+            },
+        )
+        .unwrap();
+        assert!(matches!(room.tick().as_slice(), [(-1, Job::Guess(..))]));
+        assert!(room.tick().is_empty());
+        room.respond(-1, Ok(Reply::Guess(word.clone())));
+        assert!(room.phase == DrawPhase::Break);
+        assert_eq!(room.players[1].score, 5);
+        room.deadline = Instant::now();
+        let jobs = room.tick();
+        assert!(matches!(jobs.as_slice(),[(-1,Job::Draw(_,w))] if w!=&word));
+        assert!(room.snapshot(1).answer.is_none());
+        assert!(room.apply(1, DrawAction::Skip { turn: 1 }).is_err());
+        room.respond(-1, Ok(Reply::Sketch(vec![line])));
+        assert!(room.tick().is_empty());
+        assert_eq!(room.snapshot(1).strokes.len(), 1);
+        for _ in 0..3 {
+            room.apply(
+                1,
+                DrawAction::Guess {
+                    turn: 2,
+                    text: "猜错".into(),
+                },
+            )
+            .unwrap();
+        }
+        assert!(room.phase == DrawPhase::Finished);
+        assert!(room.snapshot(1).answer.is_some());
+        room.respond(-1, Err("late"));
+        assert_eq!(room.events.len(), 3);
+    }
+
+    #[test]
+    fn timeouts_and_absent_host_do_not_start_more_paid_rounds() {
+        let mut room = match_with_ai();
+        room.deadline = Instant::now();
+        room.tick();
+        assert!(room.phase == DrawPhase::Drawing);
+        room.deadline = Instant::now();
+        room.tick();
+        assert!(room.phase == DrawPhase::Break);
+        room.host_seen = Instant::now() - Duration::from_secs(40);
+        room.deadline = Instant::now();
+        assert!(room.tick().is_empty());
+        assert_eq!(room.turn, 1);
+        room.visit(1);
+        assert_eq!(room.tick().len(), 1);
+        room.respond(-1, Err("provider unavailable"));
+        assert!(room.phase == DrawPhase::Finished);
+    }
+
+    #[test]
+    fn aliases_and_punctuation_are_checked_without_leaking_hints() {
+        let word = Word {
+            word: "大熊猫".into(),
+            alias: vec!["panda".into(), "熊猫".into()],
+        };
+        assert!(word.matches("我画的是熊 猫！", false));
+        assert!(word.matches("P.A.N.D.A!", true));
+        assert!(!word.matches("我的画怎么样", false));
+    }
+
+    #[test]
+    fn only_explicit_host_mentions_call_a_bot_and_cannot_reveal_the_word() {
+        let mut room = match_with_ai();
+        room.players.push(DrawPlayer::new(2, "guest".into()));
+        room.chat.join(2, "guest", 1);
+        assert!(room.message(2, 1, "你好", Some(-1)).is_err());
+        assert!(room.message(2, 1, "普通聊天", None).unwrap().is_none());
+        room.apply(1, DrawAction::Choose { turn: 1, index: 0 })
+            .unwrap();
+        let answer = room.snapshot(1).answer.unwrap();
+        assert!(room.message(1, 1, &answer, Some(-1)).is_err());
+        assert!(room.message(1, 1, "👏", Some(-1)).unwrap().is_some());
+        assert_eq!(room.snapshot(2).replying, Some(-1));
+        room.receive_chat(-1, Some(answer.clone()));
+        assert!(
+            !serde_json::to_string(&room.snapshot(2).chat)
+                .unwrap()
+                .contains(&answer)
+        );
+        assert!(room.message(1, 1, "👏", Some(-1)).is_err());
+        assert!(!room.players.iter().any(|p| p.guesses != 0));
+    }
+
+    #[test]
+    fn room_chat_limits_messages_and_hides_pre_join_history() {
+        let mut chat = Chat::default();
+        chat.join(1, "first", 0);
+        chat.send(1, "first", 0, "hi", false).unwrap();
+        assert!(matches!(
+            chat.send(1, "first", 0, "spam", false),
+            Err(AppError::TooManyRequests { .. })
+        ));
+        chat.join(2, "second", 0);
+        assert_eq!(chat.visible(2).len(), 1);
+        assert!(chat.send(2, "second", 0, &"好".repeat(121), false).is_err());
+        for _ in 0..80 {
+            chat.leave(2, "second", 1);
+            chat.join(2, "second", 1);
+        }
+        assert_eq!(chat.visible(1).len(), 60);
+    }
+}

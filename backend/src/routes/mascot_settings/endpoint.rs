@@ -12,6 +12,11 @@ pub(super) fn custom_url(cfg: &AppConfig, base: &str) -> Result<Option<Url>, App
     if super::allowed_urls(cfg).iter().any(|s| s == base) {
         return Ok(None);
     }
+    public_url(base).map(Some)
+}
+
+// Player-supplied endpoints never inherit admin-only local gateway exceptions.
+pub(crate) fn public_url(base: &str) -> Result<Url, AppError> {
     let invalid = || {
         AppError::BadRequest(
             "请填写公网 HTTPS 域名和 API 基础路径，不含账号、查询参数或片段".into(),
@@ -40,7 +45,7 @@ pub(super) fn custom_url(cfg: &AppConfig, base: &str) -> Result<Option<Url>, App
     {
         return Err(invalid());
     }
-    Ok(Some(url))
+    Ok(url)
 }
 
 // Exclude private, shared, link-local, documentation and special-use networks.
@@ -92,14 +97,18 @@ pub(super) async fn client(state: &AppState, base: &str) -> Result<Client, AppEr
     let Some(url) = custom_url(&state.config, base)? else {
         return Ok(state.mascot_client.clone());
     };
+    public_client(&url).await
+}
+
+pub(crate) async fn public_client(url: &Url) -> Result<Client, AppError> {
     // Pin this request to the exact checked answers, retaining the TLS hostname.
-    let resolved = addresses(&url).await?;
+    let resolved = addresses(url).await?;
     AppState::mascot_client_builder()
         .https_only(true)
         .no_proxy()
         .resolve_to_addrs(url.domain().expect("validated provider domain"), &resolved)
         .build()
-        .map_err(|_| AppError::ServiceUnavailable("无法初始化自定义站娘服务".into()))
+        .map_err(|_| AppError::ServiceUnavailable("无法初始化自定义服务商".into()))
 }
 
 #[cfg(test)]

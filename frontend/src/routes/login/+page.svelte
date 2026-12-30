@@ -12,6 +12,12 @@
 
 	type Mode = 'login' | 'register' | 'reset';
 
+	function afterLogin(fallback: string) {
+		const room = new URLSearchParams(location.search).get('draw');
+		if (room === null) return fallback;
+		return /^[A-Z0-9]{6}$/.test(room) ? '/draw?room=' + room : '/draw';
+	}
+
 	let mode = $state<Mode>('login');
 	let identifier = $state('');
 	let email = $state('');
@@ -83,7 +89,7 @@
 			if (mode === 'login') {
 				const user = await loginWithPassword(identifier.trim(), password);
 				auth.setUser(user);
-				await goto('/');
+				await goto(afterLogin('/'));
 			} else if (mode === 'register') {
 				const user = await registerByEmail({
 					email: email.trim(),
@@ -92,7 +98,7 @@
 					code: code.trim()
 				});
 				auth.setUser(user);
-				await goto('/profile');
+				await goto(afterLogin('/profile'));
 			} else {
 				const res = await resetPasswordByCode({
 					email: email.trim(),
