@@ -26,6 +26,7 @@ use crate::state::AppState;
 pub fn api_v1_router() -> Router<AppState> {
     Router::new()
         .route("/health", get(health::health))
+        .route("/draw/test", post(draw::test_bot))
         .route("/draw/rooms", get(draw::current).post(draw::create))
         .route("/draw/rooms/{code}", get(draw::view).post(draw::act))
         .route("/draw/rooms/{code}/join", post(draw::join))

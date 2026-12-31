@@ -72,6 +72,25 @@ fn new_code(rooms: &HashMap<String, Room>) -> String {
     }
 }
 
+#[utoipa::path(post, path = "/api/v1/draw/test", tag = "draw", request_body = ai::DrawBot,
+    responses((status = 200, description = "Model returned a visible reply", body = bool)))]
+pub async fn test_bot(
+    AuthUser(user): AuthUser,
+    Json(input): Json<ai::DrawBot>,
+) -> Result<Json<bool>, AppError> {
+    if user.is_muted {
+        return Err(AppError::Forbidden("禁言期间暂时不能测试 AI".into()));
+    }
+    // One explicit, bounded request. Use the same client and parser as a room.
+    // Never return provider output, URLs or credentials to the browser.
+    let bot = input.prepare().await?;
+    let context = memory::Memory::default().context(&bot.name, "连接测试".into(), vec![]);
+    bot.chat(context, Some("请只回复「准备好了」"))
+        .await
+        .map_err(|reason| AppError::BadRequest(reason.into()))?;
+    Ok(Json(true))
+}
+
 #[utoipa::path(get, path = "/api/v1/draw/rooms", tag = "draw",
     responses((status = 200, description = "Current room or null", body = Option<DrawView>)))]
 pub async fn current(
@@ -237,7 +256,7 @@ fn spawn_chat(
         let reply = bot.chat(context, text.as_deref()).await;
         let mut all = registry.lock().await;
         if let Some(room) = all.get_mut(&code).filter(|r| r.id == id && r.turn == turn) {
-            room.receive_chat(target, reply);
+            room.receive_chat(target, text.is_none(), reply);
         }
     });
 }

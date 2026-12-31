@@ -15,6 +15,9 @@ async fn multiplayer_private_rounds(pool: PgPool) {
     let lobby = json!({"theme":"animals","bots":[]});
     api(&app, "POST", "draw/rooms", "", lobby.clone(), 401).await;
     let bot = json!({"name":"test","model":"model","api_key":"do-not-leak","base_url":"https://127.0.0.1/v1","vision":false});
+    api(&app, "POST", "draw/test", "", bot.clone(), 401).await;
+    let failed_test = api(&app, "POST", "draw/test", &host, bot.clone(), 400).await;
+    assert!(!failed_test.to_string().contains("do-not-leak"));
     let invalid = api(
         &app,
         "POST",

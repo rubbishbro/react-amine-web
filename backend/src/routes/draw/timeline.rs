@@ -68,12 +68,12 @@ impl Chat {
         Ok(())
     }
 
-    pub fn bot_reply(&mut self, id: i32, name: &str, round: usize, reply: Option<String>) {
-        if let Some(text) = reply {
-            self.push(id, name, round, &text, false, false);
-        } else {
-            self.push(id, name, round, "暂时无法回复", true, false);
-        }
+    pub fn bot_reply(&mut self, id: i32, name: &str, round: usize, text: &str) {
+        self.push(id, name, round, text, false, false);
+    }
+
+    pub fn ai_notice(&mut self, host: i32, name: &str, round: usize, text: &str) {
+        self.push(host, name, round, text, true, true);
     }
 
     fn push(

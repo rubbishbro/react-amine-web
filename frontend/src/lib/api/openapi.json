@@ -1622,6 +1622,36 @@
         }
       }
     },
+    "/api/v1/draw/test": {
+      "post": {
+        "tags": [
+          "draw"
+        ],
+        "operationId": "test_bot",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DrawBot"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Model returned a visible reply",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/health": {
       "get": {
         "tags": [

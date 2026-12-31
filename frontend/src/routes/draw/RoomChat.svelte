@@ -11,10 +11,17 @@
 	let unread = $state(false);
 	let target = $state(0);
 	let bots = $derived(room.players.filter(p => p.bot));
-	let selected = $derived(bots.find(p => p.id === target));
+	// Only a host can incur a paid mention. Prefer the longest matching
+	// nickname, so @画友 10 never goes to 画友 1.
+	let mention = $derived(uid === room.host && target === 0
+		? bots.filter(p => draft.trimStart().startsWith('@' + p.name) &&
+			/^[\s，,:：]/.test(draft.trimStart().slice(p.name.length + 1)))
+			.sort((a,b) => b.name.length - a.name.length)[0]
+		: undefined);
+	let selected = $derived(mention ?? bots.find(p => p.id === target));
 	let waiting = $derived(bots.find(p => p.id === room.replying));
 	let cooldown = $state(false);
-	let limit = $derived(selected ? 118 - selected.name.length : 120);
+	let limit = $derived(selected && !mention ? 118 - selected.name.length : 120);
 	const reactions = ['画得好！', '再来一笔', '哈哈哈', '👏', '🤔'];
 	let latest = $derived(room.chat?.at(-1)?.id);
 
@@ -33,7 +40,9 @@
 
 	async function send(text: string, quick = false) {
 		text = text.trim();
+		const original = text;
 		const ask = quick ? undefined : selected?.id;
+		if (mention && !quick) text = text.slice(mention.name.length + 1).replace(/^[\s，,:：]+/, '');
 		if (pending || !text || (ask && (waiting || cooldown || text.length > limit))) return;
 		pending = true;
 		const ok = await play({type:'chat', turn:room.turn, text, ask});
@@ -43,7 +52,7 @@
 				cooldown = true;
 				setTimeout(() => cooldown = false, 10000);
 			}
-			if (!quick && draft.trim() === text) draft = '';
+			if (!quick && draft.trim() === original) draft = '';
 			await tick();
 			if (feed) bottom();
 			if (!quick && window.matchMedia('(pointer: fine)').matches) input?.focus();
@@ -99,11 +108,12 @@
 				{/each}
 			</select>
 			{#if selected}
+				{#if mention}<p class="text-xs font-bold text-violet-700">将邀请 @{mention.name} 回复</p>{/if}
 				<p class="mb-2 text-xs leading-5 text-amber-700">{waiting || cooldown ? '请稍候，每 10 秒最多邀请一次。' : '本条消息将发给对应的服务商，额外调用 1 次，可能计费。回复全房可见。'}</p>
 			{/if}
 		{/if}
 		<form class="flex gap-2" onsubmit={(e) => {e.preventDefault(); void send(draft);}}>
-			<input class="amine-input min-w-0 flex-1 rounded-xl px-3 py-2 text-base sm:text-sm" aria-label="聊天内容" maxlength={limit} autocomplete="off" placeholder="聊两句…" bind:this={input} bind:value={draft} />
+			<input class="amine-input min-w-0 flex-1 rounded-xl px-3 py-2 text-base sm:text-sm" aria-label="聊天内容" maxlength={limit} autocomplete="off" placeholder={uid === room.host && bots.length ? '聊两句，或 @昵称 加空格…' : '聊两句…'} bind:this={input} bind:value={draft} />
 			<button class="shrink-0 rounded-xl bg-violet-600 px-4 py-2 text-sm font-bold text-white hover:bg-violet-700" disabled={pending || !draft.trim() || draft.length > limit || !!(selected && (waiting || cooldown))}>{selected ? '问 AI' : '发送'}</button>
 		</form>
 		{#if draft.length > limit}<p class="mt-1 text-xs text-rose-600">还需减少 {draft.length - limit} 个字符。</p>{/if}

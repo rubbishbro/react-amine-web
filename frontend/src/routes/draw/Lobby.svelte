@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { apiJson, ApiError } from '$lib/api/client';
 	import { page } from '$app/state';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { themes, seats, frequencies, type Rules, type Setup } from './game';
@@ -19,7 +20,7 @@
 
 	function preset(index: number, name: string) {
 		const p = providers[index];
-		return { index, name, base_url: p.url, model: p.model, vision: p.vision, api_key: '' };
+		return { index, name, base_url: p.url, model: p.model, vision: p.vision, api_key: '', testing: false, result: '', connected: false };
 	}
 
 	let code = $state('');
@@ -42,11 +43,36 @@
 		bots = Array.from({ length: count }, (_, i) => bots[i] ?? preset(0, '画友 ' + (i + 1)));
 	}
 
+	function settings(bot: ReturnType<typeof preset>) {
+		const { name, model, base_url, api_key, vision } = bot;
+		return { name, model, base_url, api_key, vision };
+	}
+
+	async function check(bot: ReturnType<typeof preset>) {
+		if (bot.testing) return;
+		bot.connected = false;
+		bot.result = '';
+		if (!bot.name.trim() || !bot.base_url.trim() || !bot.model.trim() || !bot.api_key.trim()) {
+			bot.result = '请先填好昵称、接口地址、模型和 API Key。';
+			return;
+		}
+		bot.testing = true;
+		try {
+			await apiJson<boolean>('/api/v1/draw/test', { method: 'POST', body: JSON.stringify(settings(bot)) });
+			bot.connected = true;
+			bot.result = '已收到模型的文字回复。作画还需要模型能输出 JSON 笔画。';
+		} catch (e) {
+			bot.result = e instanceof ApiError ? e.message : '测试失败，请检查网络连接。';
+		} finally {
+			bot.testing = false;
+		}
+	}
+
 	function submit(e: SubmitEvent) {
 		e.preventDefault();
 		void create({
 			theme, rules: { ...rules, banter: bots.length ? rules.banter : 'off' },
-			bots: bots.map(({ index, ...fields }) => fields)
+			bots: bots.map(settings)
 		});
 	}
 </script>
@@ -137,7 +163,7 @@
 		{/if}
 		{#if bots.length && auth.user}
 			{#each bots as bot, i}
-				<fieldset disabled={busy} class="mt-4 grid min-w-0 gap-3 rounded-2xl border border-violet-100 bg-violet-50/45 p-4 sm:grid-cols-2">
+				<fieldset disabled={busy || bot.testing} oninput={() => bot.result = ''} class="mt-4 grid min-w-0 gap-3 rounded-2xl border border-violet-100 bg-violet-50/45 p-4 sm:grid-cols-2">
 					<h3 class="font-bold text-violet-700 sm:col-span-2">AI 玩家 {i + 1}</h3>
 					<label>昵称<input class="amine-input" required maxlength="16" bind:value={bot.name} /></label>
 					<label>服务商
@@ -149,6 +175,7 @@
 						<label class="sm:col-span-2">API 基础地址
 							<input class="amine-input" type="url" required pattern="https://.+" placeholder="https://example.com/v1" bind:value={bot.base_url} oninput={() => bot.api_key = ''} />
 						</label>
+						<p class="-mt-2 text-xs leading-5 text-slate-500 sm:col-span-2">只填域名时自动补全 /v1/chat/completions。也可填写带路径的 API 基础地址或完整接口地址。</p>
 					{/if}
 					<label>模型名称<input class="amine-input" required maxlength="128" placeholder="输入模型 ID" bind:value={bot.model} /></label>
 					<label>猜词方式
@@ -160,6 +187,13 @@
 					<label class="sm:col-span-2">API Key
 						<input class="amine-input" required maxlength="1024" autocomplete="new-password" type="password" placeholder="仅供这位 AI 使用" bind:value={bot.api_key} />
 					</label>
+					<div class="flex flex-wrap items-center gap-2 text-xs sm:col-span-2">
+						<button type="button" class="rounded-xl border border-violet-200 bg-white px-4 py-2 font-bold text-violet-700" onclick={() => check(bot)}>{bot.testing ? '测试中…' : '测试连接'}</button>
+						<span class="text-slate-500">仅发送一条测试消息，可能计费。</span>
+						{#if bot.result}
+							<p role="status" class="w-full leading-5 {bot.connected ? 'text-emerald-700' : 'text-rose-700'}">{bot.result}</p>
+						{/if}
+					</div>
 				</fieldset>
 			{/each}
 			<p class="mt-3 text-xs leading-5 text-slate-500">密钥仅在服务端内存中临时使用，解散房间后清除。每位 AI 每局作画调用 1 次，每轮猜词最多 3 次。题词或画布会发送给对应服务商，可能产生费用。</p>

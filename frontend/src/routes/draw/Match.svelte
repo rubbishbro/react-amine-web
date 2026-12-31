@@ -17,7 +17,7 @@
 	let finished = $derived(room.phase === 'finished');
 	let lobby = $derived(room.phase === 'lobby');
 	let ranked = $derived([...room.players].sort((a,b) => b.score - a.score));
-	let canGuess = $derived(active && !painting && me && !me.solved && me.guesses < 3);
+	let canGuess = $derived(active && !painting && (!drawer?.bot || room.strokes.length > 0) && me && !me.solved && me.guesses < 3);
 	let answer = $state('');
 	let copied = $state('');
 	let sending = $state(false);
@@ -156,7 +156,7 @@
 						<button class="amine-btn-primary rounded-xl px-5 py-2 text-sm font-bold" disabled={sending || !answer.trim()}>猜一下</button>
 					</form>
 				{:else if active}
-					<p class="mt-3 text-center text-sm text-slate-500">{painting ? '松手同步笔画，请不要写字。' : me?.solved ? '猜对啦！等其他人作答。' : '本轮机会已用完，等待揭晓。'}</p>
+					<p class="mt-3 text-center text-sm text-slate-500">{painting ? '松手同步笔画，请不要写字。' : drawer?.bot && !room.strokes.length ? 'AI 正在生成笔画，落笔后即可猜词。' : me?.solved ? '猜对啦！等其他人作答。' : '本轮机会已用完，等待揭晓。'}</p>
 				{/if}
 			{/if}
 		{/if}
@@ -185,7 +185,7 @@
 					{#each [...room.events].reverse() as event}
 						<p class="break-all {event.correct ? 'text-emerald-600' : 'text-slate-500'}"><b>{event.name}</b>　{event.text}</p>
 					{:else}
-						<p class="text-slate-400">{drawer?.bot && active && !room.strokes.length ? 'AI 正在构思画面…' : '还没有人猜词'}</p>
+						<p class="text-slate-400">{drawer?.bot && choosing ? 'AI 正在三选一并构思画面…' : drawer?.bot && active && !room.strokes.length ? 'AI 正在生成笔画…' : '还没有人猜词'}</p>
 					{/each}
 				</div>
 			</section>

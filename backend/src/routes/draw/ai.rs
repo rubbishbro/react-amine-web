@@ -1,3 +1,5 @@
+mod provider;
+
 use super::{game::DrawStroke, memory::Context, words::Theme};
 use crate::{error::AppError, routes::mascot_settings::endpoint};
 use axum::http::HeaderValue;
@@ -5,8 +7,8 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use image::{ImageEncoder, Rgb, RgbImage, codecs::png::PngEncoder};
 use reqwest::{Client, Url};
 use serde::Deserialize;
-use serde_json::{Value, json};
-use std::{sync::Arc, time::Duration};
+use serde_json::json;
+use std::sync::Arc;
 use utoipa::ToSchema;
 
 #[derive(Deserialize, ToSchema)]
@@ -50,14 +52,8 @@ impl DrawBot {
         let mut authorization =
             HeaderValue::from_str(&format!("Bearer {key}")).map_err(|_| invalid())?;
         authorization.set_sensitive(true);
-        let raw = self.base_url.trim().trim_end_matches('/');
-        let base = raw
-            .strip_suffix("/chat/completions")
-            .unwrap_or(raw)
-            .trim_end_matches('/');
-        let url = endpoint::public_url(base)?;
-        let client = endpoint::public_client(&url).await?;
-        let endpoint = endpoint::public_url(&format!("{base}/chat/completions"))?;
+        let endpoint = provider::resolve(&self.base_url)?;
+        let client = endpoint::public_client(&endpoint).await?;
         Ok(Bot {
             name: name.into(),
             client,
@@ -70,27 +66,27 @@ impl DrawBot {
 }
 
 pub enum Job {
-    Draw(Arc<Bot>, String),
+    Draw(Arc<Bot>, [String; 3]),
     Guess(Arc<Bot>, Theme, Vec<DrawStroke>),
 }
 
 pub enum Reply {
-    Sketch(Vec<DrawStroke>),
+    Sketch(usize, Vec<DrawStroke>),
     Guess(String),
 }
 
-const INVALID: &str = "返回的格式不符合游戏规则，本轮跳过";
-const FAILED: &str = "请求失败，请房主检查服务地址、密钥和模型";
+const INVALID: &str = "模型返回的内容不符合游戏格式，请使用能输出 JSON 的模型";
 
 impl Job {
     pub(super) async fn execute(self, context: Context) -> Result<Reply, &'static str> {
         let Context { messages, scene } = context;
         match self {
-            Self::Draw(bot, word) => {
+            Self::Draw(bot, options) => {
+                let [first, second, third] = options;
                 let prompt = format!(
-                    "{scene}\n你是你画我猜的画手，请用清晰简洁的彩色线稿画「{word}」。画布 640x400，左上为原点，向右向下递增。不要文字、数字标签、解释或 Markdown。只输出 JSON 笔画数组，例如 [{{\"color\":0,\"size\":5,\"points\":[[200,100],[300,200],[400,100]]}}]。每笔顺序连接整数坐标点，线宽 2~16，颜色编号 0黑 1红 2橙 3黄 4绿 5蓝 6紫 7粉。主体居中放大，轮廓闭合，控制在 20 笔、150 个点内。"
+                    "{scene}\n你是你画我猜的画手，从 1「{first}」、2「{second}」、3「{third}」中选一个最容易画的词，用清晰简洁的彩色线稿画出它。画布 640x400，左上为原点，向右向下递增。不要文字、数字标签、解释或 Markdown。只输出 JSON 对象，choice 是 1 到 3 的选词编号，strokes 是笔画数组。例如 {{\"choice\":1,\"strokes\":[{{\"color\":0,\"size\":5,\"points\":[[200,100],[300,200],[400,100]]}}]}}。每笔顺序连接整数坐标点，线宽 2~16，颜色编号 0黑 1红 2橙 3黄 4绿 5蓝 6紫 7粉。主体居中放大，轮廓闭合，控制在 20 笔、150 个点内。"
                 );
-                sketch(&bot.complete(messages, json!(prompt), 2048).await?)
+                sketch(&bot.complete(messages, json!(prompt), 3072, 50).await?)
             }
             Self::Guess(bot, theme, lines) => {
                 let theme = theme.label();
@@ -108,7 +104,7 @@ impl Job {
                         "{prompt} 画布640x400，原点左上，x向右y向下。以下每行是一条折线，先是颜色，然后是[x,y]坐标序列。\n{paths}"
                     ))
                 };
-                let text = bot.complete(messages, content, 80).await?;
+                let text = bot.complete(messages, content, 384, 22).await?;
                 let word = text
                     .trim()
                     .trim_matches(['。', '！', '“', '”', '"', '「', '」'])
@@ -126,7 +122,11 @@ impl Job {
 }
 
 impl Bot {
-    pub(super) async fn chat(&self, context: Context, text: Option<&str>) -> Option<String> {
+    pub(super) async fn chat(
+        &self,
+        context: Context,
+        text: Option<&str>,
+    ) -> Result<String, &'static str> {
         let task = match text {
             Some(text) => format!("请回应房主的问题：{text}"),
             None => "主动接话。可以接最近的梗、聊战况、给画手加油，或回忆上几轮趣事。不要重复之前的话，不要每次都提问。".into(),
@@ -135,78 +135,58 @@ impl Bot {
             "{}\n只发一句轻松自然的中文，限 40 字。不猜题，不描述未揭晓的题词或画面内容。{task}",
             context.scene
         );
-        let reply = tokio::time::timeout(
-            Duration::from_secs(8),
-            self.complete(context.messages, json!(prompt), 128),
-        )
-        .await
-        .ok()?
-        .ok()?;
+        let reply = self
+            .complete(context.messages, json!(prompt), 512, 20)
+            .await?;
         let plain: String = reply
             .trim()
             .chars()
             .filter(|c| !c.is_control())
             .take(120)
             .collect();
-        (!plain.is_empty()).then_some(plain)
-    }
-
-    async fn complete(
-        &self,
-        mut messages: Vec<Value>,
-        content: Value,
-        tokens: u32,
-    ) -> Result<String, &'static str> {
-        messages.push(json!({"role":"user","content":content}));
-        let mut response = self
-            .client
-            .post(self.endpoint.clone())
-            .timeout(Duration::from_secs(26))
-            .header(reqwest::header::AUTHORIZATION, self.authorization.clone())
-            .json(
-                &json!({"model":self.model,"messages":messages,"max_tokens":tokens,"stream":false}),
-            )
-            .send()
-            .await
-            .map_err(|_| FAILED)?;
-        if !response.status().is_success() {
-            return Err(FAILED);
-        }
-        // Never forward error bodies or provider metadata to the room.
-        let mut bytes = Vec::new();
-        while let Some(part) = response.chunk().await.map_err(|_| FAILED)? {
-            if bytes.len() + part.len() > 128 * 1024 {
-                return Err(INVALID);
-            }
-            bytes.extend_from_slice(&part);
-        }
-        let value: Value = serde_json::from_slice(&bytes).map_err(|_| INVALID)?;
-        let text = value["choices"][0]["message"]["content"]
-            .as_str()
-            .ok_or(INVALID)?;
-        let token = self
-            .authorization
-            .to_str()
-            .map_err(|_| FAILED)?
-            .trim_start_matches("Bearer ");
-        if text.contains(token) {
-            return Err(INVALID);
-        }
-        Ok(text.into())
+        (!plain.is_empty()).then_some(plain).ok_or(INVALID)
     }
 }
 
 fn sketch(text: &str) -> Result<Reply, &'static str> {
-    let start = text.find('[').ok_or(INVALID)?;
-    let end = text.rfind(']').filter(|end| *end > start).ok_or(INVALID)?;
-    let strokes: Vec<DrawStroke> = serde_json::from_str(&text[start..=end]).map_err(|_| INVALID)?;
-    if strokes.is_empty()
-        || strokes.len() > 48
-        || strokes.iter().any(|s| !s.valid() || s.color == 8)
+    // Parse the first complete JSON value even with a code fence or trailing
+    // explanation. Support legacy arrays as a drawing of the first option.
+    let offset = text.find(['{', '[']).ok_or(INVALID)?;
+    let value = serde_json::Deserializer::from_str(&text[offset..])
+        .into_iter::<serde_json::Value>()
+        .next()
+        .ok_or(INVALID)?
+        .map_err(|_| INVALID)?;
+    let (index, data) = if value.is_array() {
+        (0, value)
+    } else {
+        let choice = match value.get("choice") {
+            None => 1,
+            Some(n) => n
+                .as_u64()
+                .or_else(|| n.as_str()?.parse().ok())
+                .filter(|n| (1..=3).contains(n))
+                .ok_or(INVALID)?,
+        };
+        ((choice - 1) as usize, value["strokes"].clone())
+    };
+    let mut strokes = Vec::new();
+    for line in data
+        .as_array()
+        .filter(|lines| lines.len() <= 48)
+        .ok_or(INVALID)?
     {
+        if let Ok(stroke) = serde_json::from_value::<DrawStroke>(line.clone())
+            && stroke.valid()
+            && stroke.color != 8
+        {
+            strokes.push(stroke);
+        }
+    }
+    if strokes.is_empty() {
         return Err(INVALID);
     }
-    Ok(Reply::Sketch(strokes))
+    Ok(Reply::Sketch(index, strokes))
 }
 
 // Bound text-model input independently of pointer sampling frequency.
@@ -290,6 +270,7 @@ pub(super) fn test_bot(model: &str, url: &str) -> Bot {
 mod tests {
     use super::*;
     use axum::{Json, Router, http::HeaderMap, routing::post};
+    use serde_json::Value;
 
     #[tokio::test]
     async fn separate_clients_draw_and_guess_without_sending_the_answer() {
@@ -342,12 +323,13 @@ mod tests {
                 .chat(context(), Some("一起玩吗？"))
                 .await
                 .as_deref(),
-            Some("我准备好了！")
+            Ok("我准备好了！")
         );
-        let Reply::Sketch(lines) = Job::Draw(bot("artist"), "小猫".into())
-            .execute(context())
-            .await
-            .unwrap()
+        let Reply::Sketch(_, lines) =
+            Job::Draw(bot("artist"), ["小猫".into(), "书包".into(), "苹果".into()])
+                .execute(context())
+                .await
+                .unwrap()
         else {
             panic!()
         };
@@ -359,6 +341,9 @@ mod tests {
             assert!(matches!(result,Reply::Guess(s) if s=="猫"));
         }
         server.abort();
+        let partial = r#"{"choice":3,"strokes":[{"color":0,"size":6,"points":[[10,0],[20,0]]},{"color":1,"size":4,"points":[[999,8]]}]}"#;
+        assert!(matches!(sketch(partial),Ok(Reply::Sketch(2,lines)) if lines.len()==1));
+        assert!(sketch(&partial.replace(":3,", ":4,")).is_err());
         assert!(sketch("[]").is_err());
         assert!(sketch(r#"[{"color":0,"size":5,"points":[[900,0]]}]"#).is_err());
     }

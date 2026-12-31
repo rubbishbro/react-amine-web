@@ -171,6 +171,7 @@ pub(crate) struct Room {
     replying: Option<i32>,
     last_mention: Option<Instant>,
     question: Option<String>,
+    auto_replying: Option<i32>,
     next_talk: Instant,
     talk_cursor: usize,
     chat_start: u32,
@@ -234,6 +235,7 @@ impl Room {
             replying: None,
             last_mention: None,
             question: None,
+            auto_replying: None,
             next_talk: now,
             talk_cursor: 0,
             chat_start: 0,
@@ -338,6 +340,7 @@ impl Room {
     fn start_turn(&mut self) {
         self.replying = None;
         self.question = None;
+        self.auto_replying = None;
         (self.cycle, self.drawer) = self.order.pop_front().expect("remaining player");
         let name = self
             .players
@@ -361,8 +364,8 @@ impl Room {
         self.deck.shuffle(&mut rand::rng());
         self.phase = DrawPhase::Choosing;
         self.deadline = Instant::now() + Duration::from_secs(self.rules.choose_seconds.into());
-        if self.drawer < 0 {
-            self.choose(0);
+        if let Some(a) = self.agents.get_mut(&self.drawer) {
+            a.busy = false;
         }
         self.revision += 1;
     }
@@ -492,7 +495,9 @@ impl Room {
 
     fn spoiler(&self, text: &str) -> bool {
         match self.phase {
-            DrawPhase::Choosing => self.deck.iter().take(3).any(|w| w.matches(text, false)),
+            DrawPhase::Choosing | DrawPhase::Drawing if self.word.is_none() => {
+                self.deck.iter().take(3).any(|w| w.matches(text, false))
+            }
             DrawPhase::Drawing => self.word.as_ref().is_some_and(|w| w.matches(text, false)),
             _ => false,
         }
@@ -601,7 +606,9 @@ impl Room {
         let interval = self.rules.banter.interval()?;
         let now = Instant::now();
         if self.phase != DrawPhase::Drawing
+            || self.word.is_none()
             || self.replying.is_some()
+            || self.auto_replying.is_some()
             || now < self.next_talk
             || self.host_seen.elapsed() >= Duration::from_secs(30)
             || self.deadline.saturating_duration_since(now) < Duration::from_secs(3)
@@ -616,33 +623,70 @@ impl Room {
                 continue;
             }
             self.next_talk = now + Duration::from_secs(interval);
-            self.replying = Some(id);
+            self.auto_replying = Some(id);
             self.revision += 1;
             return Some((id, a.bot.clone()));
         }
         None
     }
 
-    pub fn receive_chat(&mut self, target: i32, reply: Option<String>) {
-        if self.replying != Some(target) {
+    pub fn receive_chat(
+        &mut self,
+        target: i32,
+        automatic: bool,
+        reply: Result<String, &'static str>,
+    ) {
+        let pending = if automatic {
+            &mut self.auto_replying
+        } else {
+            &mut self.replying
+        };
+        if *pending != Some(target) {
             return;
         }
-        self.replying = None;
-        let reply = reply.filter(|s| !self.spoiler(s));
-        let question = self.question.take();
+        *pending = None;
+        let question = if automatic {
+            None
+        } else {
+            self.question.take()
+        };
+        let spoiler = reply.as_ref().is_ok_and(|s| self.spoiler(s));
         let agent = self.agents.get_mut(&target).unwrap();
-        if let Some(answer) = &reply {
-            agent.memory.remember(
-                question.unwrap_or_else(|| format!("第{}轮主动聊天", self.round)),
-                answer.clone(),
-            );
-        } else if question.is_none() {
-            agent.talk_ready = Instant::now() + Duration::from_secs(45);
-            self.revision += 1;
-            return;
+        match reply {
+            Ok(_) if spoiler => {
+                if !automatic {
+                    self.chat.ai_notice(
+                        self.host,
+                        &agent.bot.name,
+                        self.round,
+                        "回复可能包含本轮答案，已隐藏",
+                    );
+                }
+            }
+            Ok(answer) => {
+                agent.memory.remember(
+                    question.unwrap_or_else(|| format!("第{}轮主动聊天", self.round)),
+                    answer.clone(),
+                );
+                self.chat
+                    .bot_reply(target, &agent.bot.name, self.round, &answer);
+                agent.talk_ready = Instant::now();
+            }
+            Err(reason) => {
+                let kind = if automatic {
+                    "主动聊天失败"
+                } else {
+                    "回复失败"
+                };
+                self.chat.ai_notice(
+                    self.host,
+                    &agent.bot.name,
+                    self.round,
+                    &format!("{kind} · {reason}"),
+                );
+                agent.talk_ready = Instant::now() + Duration::from_secs(30);
+            }
         }
-        self.chat
-            .bot_reply(target, &agent.bot.name, self.round, reply);
         self.revision += 1;
     }
 
@@ -698,7 +742,9 @@ impl Room {
             {
                 self.finish()
             }
-            Guess { turn, text } if turn == self.turn && active => self.guess(id, text)?,
+            Guess { turn, text } if turn == self.turn && active && self.word.is_some() => {
+                self.guess(id, text)?
+            }
             Stroke { turn, stroke } if pen && turn == self.turn => {
                 if !stroke.valid() || self.strokes.len() >= MAX_STROKES {
                     return Err(AppError::BadRequest(
@@ -725,16 +771,43 @@ impl Room {
     pub fn tick(&mut self) -> Vec<(i32, Job)> {
         use DrawPhase::*;
         let present = self.host_seen.elapsed() < Duration::from_secs(30);
+        // The artist picks among three candidates and draws in the same
+        // request. If selection runs long, only the remaining drawing time
+        // may be used. No guess is accepted before the choice is committed.
+        if self.phase == Choosing && self.drawer < 0 {
+            let artist = self.agents.get_mut(&self.drawer).unwrap();
+            if !artist.busy && present {
+                artist.busy = true;
+                let choices = std::array::from_fn(|i| self.deck[i].word.clone());
+                return vec![(self.drawer, Job::Draw(artist.bot.clone(), choices))];
+            }
+            if Instant::now() >= self.deadline && artist.busy {
+                self.phase = Drawing;
+                self.deadline =
+                    Instant::now() + Duration::from_secs(self.rules.draw_seconds.into());
+                self.revision += 1;
+            }
+            return vec![];
+        }
         if Instant::now() >= self.deadline {
             match self.phase {
                 Choosing => self.choose(0),
-                Drawing => self.finish(),
-                Break if present => self.start_turn(),
+                Drawing => {
+                    if self.word.is_none() {
+                        self.artist_error("作画超时，请增加作画秒数或换用更快的模型");
+                    } else {
+                        self.finish();
+                    }
+                }
+                Break if present => {
+                    self.start_turn();
+                    return self.tick();
+                }
                 _ => {}
             }
         }
         let mut jobs = vec![];
-        if self.phase != Drawing {
+        if self.phase != Drawing || self.word.is_none() {
             return jobs;
         }
         // Aim to finish the AI drawing with time left for at least one guess.
@@ -759,33 +832,76 @@ impl Room {
             if a.busy || now < a.ready {
                 continue;
             }
-            let job = if *id == self.drawer {
-                if a.seen != 0 {
-                    continue;
-                }
-                a.seen = 1;
-                Job::Draw(a.bot.clone(), self.word.as_ref().unwrap().word.clone())
-            } else {
-                let p = self.players.iter().find(|p| p.id == *id).unwrap();
-                if p.solved
-                    || p.guesses >= MAX_GUESSES
-                    || self.strokes.is_empty()
-                    || a.seen == self.board_version
-                    || !self.pending.is_empty()
-                {
-                    continue;
-                }
-                a.seen = self.board_version;
-                Job::Guess(a.bot.clone(), self.theme, self.strokes.clone())
-            };
+            let p = self.players.iter().find(|p| p.id == *id).unwrap();
+            if *id == self.drawer
+                || p.solved
+                || p.guesses >= MAX_GUESSES
+                || self.strokes.is_empty()
+                || a.seen == self.board_version
+                || !self.pending.is_empty()
+            {
+                continue;
+            }
+            a.seen = self.board_version;
             a.busy = true;
-            jobs.push((*id, job));
+            jobs.push((
+                *id,
+                Job::Guess(a.bot.clone(), self.theme, self.strokes.clone()),
+            ));
         }
         jobs
     }
 
+    fn artist_error(&mut self, reason: &'static str) {
+        let name = &self.agents[&self.drawer].bot.name;
+        self.chat.ai_notice(
+            self.host,
+            name,
+            self.round,
+            &format!("选词作画失败 · {reason}"),
+        );
+        self.events.push(DrawEvent {
+            at_ms: self.elapsed_ms(),
+            name: name.clone(),
+            text: "未能完成作画，已跳过本轮".into(),
+            correct: false,
+        });
+        self.finish();
+    }
+
     pub fn respond(&mut self, id: i32, reply: Result<Reply, &'static str>) {
-        if self.phase != DrawPhase::Drawing || Instant::now() >= self.deadline {
+        if id == self.drawer
+            && self.word.is_none()
+            && matches!(self.phase, DrawPhase::Choosing | DrawPhase::Drawing)
+        {
+            let deadline = self.deadline;
+            let drawing = self.phase == DrawPhase::Drawing;
+            if drawing && Instant::now() >= deadline {
+                return;
+            }
+            match reply {
+                Ok(Reply::Sketch(index, lines)) => {
+                    self.choose(index);
+                    if drawing {
+                        self.deadline = deadline;
+                    }
+                    let a = self.agents.get_mut(&id).unwrap();
+                    a.memory.remember(
+                        format!("第{}轮选词作画", self.round),
+                        format!("我画了{}笔", lines.len()),
+                    );
+                    self.pending = lines.into();
+                }
+                Err(reason) => self.artist_error(reason),
+                _ => {}
+            }
+            return;
+        }
+        if self.phase != DrawPhase::Drawing
+            || self.word.is_none()
+            || Instant::now() >= self.deadline
+            || id == self.drawer
+        {
             return;
         }
         let at_ms = self.elapsed_ms();
@@ -793,13 +909,6 @@ impl Room {
         a.busy = false;
         a.ready = Instant::now() + Duration::from_secs(13);
         match reply {
-            Ok(Reply::Sketch(lines)) => {
-                a.memory.remember(
-                    format!("第{}轮作画", self.round),
-                    format!("我画了{}笔", lines.len()),
-                );
-                self.pending = lines.into();
-            }
             Ok(Reply::Guess(word)) => {
                 let correct = self.word.is_some_and(|w| w.matches(&word, true));
                 a.memory.remember(
@@ -812,29 +921,30 @@ impl Room {
                 );
                 let _ = self.guess(id, word);
             }
-            Err(message) => {
+            Err(reason) => {
+                self.chat.ai_notice(
+                    self.host,
+                    &a.bot.name,
+                    self.round,
+                    &format!("猜词失败 · {reason}"),
+                );
                 self.events.push(DrawEvent {
                     at_ms,
                     name: a.bot.name.clone(),
-                    text: message.into(),
+                    text: "本轮无法继续猜词".into(),
                     correct: false,
                 });
                 self.revision += 1;
-                if id == self.drawer {
+                self.players
+                    .iter_mut()
+                    .find(|p| p.id == id)
+                    .unwrap()
+                    .guesses = MAX_GUESSES;
+                if self.all_done() {
                     self.finish();
-                } else {
-                    a.talk_ready = self.deadline;
-                    // Stop charging a failing provider for the remainder of this turn.
-                    self.players
-                        .iter_mut()
-                        .find(|p| p.id == id)
-                        .unwrap()
-                        .guesses = MAX_GUESSES;
-                    if self.all_done() {
-                        self.finish();
-                    }
                 }
             }
+            _ => {}
         }
     }
 }
@@ -888,10 +998,10 @@ mod tests {
         assert_eq!(room.players[1].score, 5);
         room.deadline = Instant::now();
         let jobs = room.tick();
-        assert!(matches!(jobs.as_slice(),[(-1,Job::Draw(_,w))] if w!=&word));
+        assert!(matches!(jobs.as_slice(),[(-1,Job::Draw(_,w))] if !w.contains(&word)));
         assert!(room.snapshot(1).answer.is_none());
         assert!(room.apply(1, DrawAction::Skip { turn: 1 }).is_err());
-        room.respond(-1, Ok(Reply::Sketch(vec![line])));
+        room.respond(-1, Ok(Reply::Sketch(0, vec![line])));
         assert!(room.tick().is_empty());
         assert_eq!(room.snapshot(1).strokes.len(), 1);
         for _ in 0..3 {
@@ -953,7 +1063,7 @@ mod tests {
         assert!(room.message(1, 1, &answer, Some(-1)).is_err());
         assert!(room.message(1, 1, "👏", Some(-1)).unwrap().is_some());
         assert_eq!(room.snapshot(2).replying, Some(-1));
-        room.receive_chat(-1, Some(answer.clone()));
+        room.receive_chat(-1, false, Ok(answer.clone()));
         assert!(
             !serde_json::to_string(&room.snapshot(2).chat)
                 .unwrap()
@@ -1087,7 +1197,7 @@ mod tests {
         room.next_talk = Instant::now();
         assert_eq!(room.auto_chat().unwrap().0, -1);
         assert!(room.auto_chat().is_none());
-        room.receive_chat(-1, Some("开场白".into()));
+        room.receive_chat(-1, true, Ok("开场白".into()));
         assert!(room.auto_chat().is_none());
         assert!(room.context(-2).scene.contains("开场白"));
         assert!(
@@ -1097,7 +1207,7 @@ mod tests {
         );
         room.next_talk = Instant::now();
         assert_eq!(room.auto_chat().unwrap().0, -2);
-        room.receive_chat(-2, Some(answer.clone()));
+        room.receive_chat(-2, true, Ok(answer.clone()));
         assert!(
             !serde_json::to_string(&room.snapshot(1).chat)
                 .unwrap()
@@ -1110,7 +1220,7 @@ mod tests {
         assert!(
             history.contains("开场白") && history.contains("猜词记录") && history.contains(&answer)
         );
-        room.respond(-1, Ok(Reply::Sketch(vec![])));
+        room.respond(-1, Ok(Reply::Sketch(0, vec![])));
         room.finish();
         room.start_turn();
         room.finish();
@@ -1205,7 +1315,7 @@ mod tests {
         room.next_talk = Instant::now();
         let (id, bot) = room.auto_chat().unwrap();
         let answer = bot.chat(room.context(id), None).await.unwrap();
-        room.receive_chat(id, Some(answer));
+        room.receive_chat(id, true, Ok(answer));
         room.edit(BoardEdit::Stroke {
             stroke: DrawStroke {
                 color: 0,
@@ -1225,5 +1335,70 @@ mod tests {
         let answer = bot.chat(room.context(id), Some("画好了吗")).await.unwrap();
         assert_eq!(answer, "画好啦");
         server.abort();
+    }
+
+    #[test]
+    fn ai_selects_from_three_once_and_late_generation_never_accepts_early_guesses() {
+        let mut room = match_with_ai();
+        room.finish();
+        room.deadline = Instant::now();
+        let jobs = room.tick();
+        let [(-1, Job::Draw(_, options))] = jobs.as_slice() else {
+            panic!()
+        };
+        assert!(room.phase == DrawPhase::Choosing);
+        assert!(room.snapshot(1).choices.is_empty());
+        assert!(room.tick().is_empty());
+        room.deadline = Instant::now();
+        assert!(room.tick().is_empty());
+        assert!(room.phase == DrawPhase::Drawing);
+        assert!(
+            room.apply(
+                1,
+                DrawAction::Guess {
+                    turn: room.turn,
+                    text: "试试".into()
+                }
+            )
+            .is_err()
+        );
+        let deadline = room.deadline;
+        room.respond(
+            -1,
+            Ok(Reply::Sketch(
+                2,
+                vec![DrawStroke {
+                    color: 0,
+                    size: 3,
+                    points: vec![[10, 10]],
+                }],
+            )),
+        );
+        assert_eq!(room.word.unwrap().word, options[2]);
+        assert_eq!(room.deadline, deadline);
+        assert!(room.tick().is_empty());
+        assert_eq!(room.snapshot(1).strokes.len(), 1);
+        room.guess(1, options[2].clone()).unwrap();
+        assert!(room.phase == DrawPhase::Finished);
+    }
+
+    #[test]
+    fn automatic_chat_does_not_block_mentions_and_provider_errors_reach_only_host() {
+        let mut room = match_with_ai();
+        room.rules.banter = super::super::rules::Banter::Lively;
+        room.players.push(DrawPlayer::new(2, "guest".into()));
+        room.chat.join(2, "guest", 1);
+        room.choose(0);
+        room.next_talk = Instant::now();
+        assert!(room.auto_chat().is_some());
+        assert!(room.message(1, 1, "👏", Some(-1)).unwrap().is_some());
+        room.receive_chat(-1, true, Err("HTTP 429"));
+        assert_eq!(room.snapshot(1).replying, Some(-1));
+        room.receive_chat(-1, false, Ok("🙌".into()));
+        assert_eq!(room.snapshot(1).replying, None);
+        let host = serde_json::to_string(&room.snapshot(1).chat).unwrap();
+        let guest = serde_json::to_string(&room.snapshot(2).chat).unwrap();
+        assert!(host.contains("HTTP 429") && !guest.contains("HTTP 429"));
+        assert!(guest.contains("🙌"));
     }
 }

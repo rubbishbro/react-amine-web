@@ -52,6 +52,7 @@ use crate::{
     ),
     paths(
         health::health,
+        draw::test_bot,
         draw::current,
         draw::create,
         draw::view,
