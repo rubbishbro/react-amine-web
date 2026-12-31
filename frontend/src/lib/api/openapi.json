@@ -3182,6 +3182,14 @@
           }
         }
       },
+      "Banter": {
+        "type": "string",
+        "enum": [
+          "off",
+          "relaxed",
+          "lively"
+        ]
+      },
       "BoardEdit": {
         "oneOf": [
           {
@@ -3853,6 +3861,9 @@
               "$ref": "#/components/schemas/DrawBot"
             }
           },
+          "rules": {
+            "$ref": "#/components/schemas/DrawRules"
+          },
           "theme": {
             "$ref": "#/components/schemas/Theme"
           }
@@ -3950,6 +3961,7 @@
       "DrawReplay": {
         "type": "object",
         "required": [
+          "cycle",
           "drawer",
           "frames",
           "events",
@@ -3961,6 +3973,11 @@
               "string",
               "null"
             ]
+          },
+          "cycle": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           },
           "drawer": {
             "type": "string"
@@ -3983,6 +4000,46 @@
             }
           }
         }
+      },
+      "DrawRules": {
+        "type": "object",
+        "required": [
+          "cycles",
+          "choose_seconds",
+          "draw_seconds",
+          "reveal_seconds",
+          "banter"
+        ],
+        "properties": {
+          "banter": {
+            "$ref": "#/components/schemas/Banter"
+          },
+          "choose_seconds": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 90,
+            "minimum": 5
+          },
+          "cycles": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 10,
+            "minimum": 1
+          },
+          "draw_seconds": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 300,
+            "minimum": 15
+          },
+          "reveal_seconds": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 60,
+            "minimum": 2
+          }
+        },
+        "additionalProperties": false
       },
       "DrawStroke": {
         "type": "object",
@@ -4021,6 +4078,8 @@
           "code",
           "host",
           "theme",
+          "rules",
+          "cycle",
           "revision",
           "turn",
           "round",
@@ -4059,6 +4118,11 @@
           },
           "code": {
             "type": "string"
+          },
+          "cycle": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           },
           "drawer": {
             "type": "integer",
@@ -4103,6 +4167,9 @@
           "round": {
             "type": "integer",
             "minimum": 0
+          },
+          "rules": {
+            "$ref": "#/components/schemas/DrawRules"
           },
           "strokes": {
             "type": "array",
@@ -5204,8 +5271,14 @@
       "Theme": {
         "type": "string",
         "enum": [
+          "mixed",
           "school",
-          "animals"
+          "animals",
+          "food",
+          "items",
+          "actions",
+          "jobs",
+          "idioms"
         ]
       },
       "UnreadCountResponse": {

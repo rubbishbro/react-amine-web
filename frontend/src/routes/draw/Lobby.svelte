@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { auth } from '$lib/stores/auth.svelte';
-	import { themes, type Setup } from './game';
+	import { themes, seats, frequencies, type Rules, type Setup } from './game';
 
 	let { busy, create, join }: {
 		busy: boolean;
@@ -23,7 +23,15 @@
 	}
 
 	let code = $state('');
-	let theme = $state<Setup['theme']>('school');
+	let theme = $state<Setup['theme']>('mixed');
+	let rules = $state<Rules>({ cycles: 1, choose_seconds: 20, draw_seconds: 60, reveal_seconds: 8, banter: 'lively' });
+	let interval = $derived(rules.banter === 'lively' ? 6 : rules.banter === 'relaxed' ? 18 : 0);
+	const timings = [
+		{ key: 'cycles', label: '游戏局数', min: 1, max: 10 },
+		{ key: 'choose_seconds', label: '选词秒数', min: 5, max: 90 },
+		{ key: 'draw_seconds', label: '作画秒数', min: 15, max: 300 },
+		{ key: 'reveal_seconds', label: '揭晓秒数', min: 2, max: 60 }
+	] as const;
 	let bots = $state<ReturnType<typeof preset>[]>([]);
 	let invitation = $derived(page.url.searchParams.get('room')?.toUpperCase() ?? '');
 	let login = $derived('/login?draw=' + (/^[A-Z0-9]{6}$/.test(code) ? code : ''));
@@ -36,7 +44,10 @@
 
 	function submit(e: SubmitEvent) {
 		e.preventDefault();
-		void create({ theme, bots: bots.map(({ index, ...fields }) => fields) });
+		void create({
+			theme, rules: { ...rules, banter: bots.length ? rules.banter : 'off' },
+			bots: bots.map(({ index, ...fields }) => fields)
+		});
 	}
 </script>
 
@@ -73,27 +84,57 @@
 	<form class="amine-surface p-5 max-[360px]:p-4 sm:p-7" onsubmit={submit} autocomplete="off">
 		<div class="mb-5 flex flex-wrap items-center justify-between gap-2">
 			<h2 class="text-xl font-extrabold">创建房间</h2>
-			<span class="rounded-full bg-pink-50 px-3 py-1 text-xs font-semibold text-pink-600">2～6 人 · 每轮 60 秒</span>
+			<span class="rounded-full bg-pink-50 px-3 py-1 text-xs font-semibold text-pink-600">2～{seats} 人 · 含 AI</span>
 		</div>
 		<fieldset disabled={busy} class="min-w-0">
 			<legend>选择词库</legend>
-			<div class="grid grid-cols-2 gap-2">
+			<div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
 				{#each Object.entries(themes) as [value, label]}
 					<button type="button" class="option" aria-pressed={theme === value} onclick={() => theme = value as Setup['theme']}>{label}</button>
 				{/each}
 			</div>
 		</fieldset>
 		<fieldset disabled={busy} class="mt-5 min-w-0">
+			<legend>对局设置</legend>
+			<div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+				{#each timings as t}
+					<label>{t.label}
+						<input class="amine-input" type="number" inputmode="numeric" required min={t.min} max={t.max} step="1" bind:value={rules[t.key]} />
+						<span class="mt-1 block text-xs font-normal text-slate-500">{t.min}～{t.max} {t.key === 'cycles' ? '局' : '秒'}</span>
+					</label>
+				{/each}
+			</div>
+			<p class="mt-2 text-xs leading-5 text-slate-500">每局所有玩家各画一次，跨局累计得分。选词超时会自动选第一个词。</p>
+		</fieldset>
+		<fieldset disabled={busy} class="mt-5 min-w-0">
 			<legend>AI 玩家数量</legend>
 			<div class="grid grid-cols-6 gap-2">
-				{#each [0, 1, 2, 3, 4, 5] as n}
+				{#each Array(seats) as _, n}
 					<button type="button" class="option" aria-pressed={bots.length === n} onclick={() => resize(n)}>{n}</button>
 				{/each}
 			</div>
 			<p class="mt-2 text-xs leading-5 text-slate-500">
-				{bots.length ? '还可邀请 ' + (5 - bots.length) + ' 位好友。每位 AI 单独配置，支持 OpenAI 兼容接口。' : '纯真人房间，至少邀请 1 位好友。添加 AI 后可以单人开局。'}
+				{bots.length ? '还可邀请 ' + (seats - 1 - bots.length) + ' 位好友。每位 AI 单独配置，支持 OpenAI 兼容接口。' : '纯真人房间，至少邀请 1 位好友。添加 AI 后可以单人开局。'}
 			</p>
 		</fieldset>
+		{#if bots.length}
+			<fieldset disabled={busy} class="mt-5 min-w-0">
+				<legend>AI 主动聊天</legend>
+				<div class="grid grid-cols-3 gap-2">
+					{#each Object.entries(frequencies) as [value, label]}
+						<button type="button" class="option" aria-pressed={rules.banter === value} onclick={() => rules.banter = value as Rules['banter']}>{label}</button>
+					{/each}
+				</div>
+				<p class="mt-2 text-xs leading-5 text-slate-500">同一位 AI 在整场比赛中会记得自己的作画、猜词和聊天，重开后清空。</p>
+				{#if interval}
+					<p class="mt-2 rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-800">
+						作画时 AI 轮流接话，全房约每 {interval} 秒一次。每轮最多额外调用 {Math.ceil((rules.draw_seconds || 0) / interval)} 次，可能计费。近期公开聊天会发给房主配置的 AI 服务商。
+					</p>
+				{:else}
+					<p class="mt-2 text-xs leading-5 text-slate-500">AI 只在房主点名时回复，普通聊天不发给模型。</p>
+				{/if}
+			</fieldset>
+		{/if}
 		{#if bots.length && auth.user}
 			{#each bots as bot, i}
 				<fieldset disabled={busy} class="mt-4 grid min-w-0 gap-3 rounded-2xl border border-violet-100 bg-violet-50/45 p-4 sm:grid-cols-2">
@@ -121,7 +162,7 @@
 					</label>
 				</fieldset>
 			{/each}
-			<p class="mt-3 text-xs leading-5 text-slate-500">密钥仅在服务端内存中临时使用，解散房间后清除。每位 AI 作画调用 1 次，每轮猜词最多 3 次。题词或画布会发送给对应服务商，可能产生费用。</p>
+			<p class="mt-3 text-xs leading-5 text-slate-500">密钥仅在服务端内存中临时使用，解散房间后清除。每位 AI 每局作画调用 1 次，每轮猜词最多 3 次。题词或画布会发送给对应服务商，可能产生费用。</p>
 		{/if}
 		{#if auth.user}
 			<button class="amine-btn-primary mt-5 w-full rounded-xl py-3 text-sm font-bold" disabled={busy}>{busy ? '正在连接…' : '创建房间'}</button>
@@ -145,11 +186,11 @@
 		<section class="amine-surface p-5 sm:p-6">
 			<h2 class="mb-4 text-lg font-extrabold">怎么玩</h2>
 			<ol class="space-y-3 text-sm leading-6 text-slate-600">
-				<li><b>1</b>每人画一轮。真人从三个词中选一个，画图时不能写字。</li>
-				<li><b>2</b>每轮可猜三次。按猜中顺序得 5、4、3、2、1 分，画手每被猜中一次得 1 分。</li>
-				<li><b>3</b>所有人猜完或时间到，公布答案。轮流画完后，总分最高者获胜。</li>
+				<li><b>1</b>每局每人画一轮。真人从三个词中选一个，画图时不能写字。</li>
+				<li><b>2</b>每轮可猜三次。首位猜中得 5 分，之后逐位递减，最低 1 分，画手每被猜中一次得 1 分。</li>
+				<li><b>3</b>所有人猜完或时间到，公布答案。所有局结束后，总分最高者获胜。</li>
 			</ol>
-			<p class="mt-4 border-t border-slate-100 pt-3 text-xs leading-5 text-slate-500">有 AI 参加时，画布会发给房主选择的服务商。请勿绘制个人隐私。</p>
+			<p class="mt-4 border-t border-slate-100 pt-3 text-xs leading-5 text-slate-500">有 AI 参加时，画布会发给房主选择的服务商。开启主动聊天还会分享近期公开消息，请勿发送隐私信息。</p>
 		</section>
 	</div>
 </div>

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
-	import type { Room, Play } from './game';
+	import { frequencies, type Room, type Play } from './game';
 
 	let {room, uid, play}: {room: Room; uid: number; play: Play} = $props();
 	let draft = $state('');
@@ -62,6 +62,9 @@
 			<span class="text-xs text-slate-500">发言不扣猜词次数</span>
 		{/if}
 	</div>
+	{#if bots.length && room.rules.banter !== 'off'}
+		<p class="mb-2 text-xs leading-5 text-violet-700">AI 主动聊天 · {frequencies[room.rules.banter]}。近期公开聊天会发给房主配置的 AI 服务商。</p>
+	{/if}
 	{#if room.chat}
 		<div bind:this={feed} role="log" aria-label="房间消息" aria-live="polite"
 			class="h-40 space-y-2 overflow-y-auto overscroll-contain rounded-xl bg-slate-50/90 px-2.5 py-3 text-sm lg:h-48"
@@ -90,7 +93,7 @@
 		</div>
 		{#if uid === room.host && bots.length}
 			<select class="amine-input mb-2 w-full rounded-lg px-2 py-1.5 text-xs text-violet-700" aria-label="聊天对象" bind:value={target} disabled={pending}>
-				<option value={0}>普通聊天 · 不调用 AI</option>
+				<option value={0}>普通聊天 · 全房可见</option>
 				{#each bots as bot}
 					<option value={bot.id}>@{bot.name} · 邀请回复</option>
 				{/each}

@@ -1,4 +1,4 @@
-use super::game::{DrawStroke, Theme};
+use super::{game::DrawStroke, memory::Context, words::Theme};
 use crate::{error::AppError, routes::mascot_settings::endpoint};
 use axum::http::HeaderValue;
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -83,21 +83,19 @@ const INVALID: &str = "返回的格式不符合游戏规则，本轮跳过";
 const FAILED: &str = "请求失败，请房主检查服务地址、密钥和模型";
 
 impl Job {
-    pub async fn execute(self) -> Result<Reply, &'static str> {
+    pub(super) async fn execute(self, context: Context) -> Result<Reply, &'static str> {
+        let Context { messages, scene } = context;
         match self {
             Self::Draw(bot, word) => {
                 let prompt = format!(
-                    "你是你画我猜的画手，请用清晰简洁的彩色线稿画「{word}」。画布 640x400，左上为原点，向右向下递增。不要文字、数字标签、解释或 Markdown。只输出 JSON 笔画数组，例如 [{{\"color\":0,\"size\":5,\"points\":[[200,100],[300,200],[400,100]]}}]。每笔顺序连接整数坐标点，线宽 2~16，颜色编号 0黑 1红 2橙 3黄 4绿 5蓝 6紫 7粉。主体居中放大，轮廓闭合，控制在 20 笔、150 个点内。"
+                    "{scene}\n你是你画我猜的画手，请用清晰简洁的彩色线稿画「{word}」。画布 640x400，左上为原点，向右向下递增。不要文字、数字标签、解释或 Markdown。只输出 JSON 笔画数组，例如 [{{\"color\":0,\"size\":5,\"points\":[[200,100],[300,200],[400,100]]}}]。每笔顺序连接整数坐标点，线宽 2~16，颜色编号 0黑 1红 2橙 3黄 4绿 5蓝 6紫 7粉。主体居中放大，轮廓闭合，控制在 20 笔、150 个点内。"
                 );
-                sketch(&bot.complete(json!(prompt), 2048).await?)
+                sketch(&bot.complete(messages, json!(prompt), 2048).await?)
             }
             Self::Guess(bot, theme, lines) => {
-                let theme = match theme {
-                    Theme::Animals => "动物",
-                    Theme::School => "校园",
-                };
+                let theme = theme.label();
                 let prompt = format!(
-                    "你在玩你画我猜。主题是{theme}。根据画面猜一个最可能的中文词语。只输出这个词，不要解释或标点。"
+                    "{scene}\n你在玩你画我猜。不要重复本轮已经猜过的词。主题是{theme}。根据画面猜一个最可能的中文词语。只输出这个词，不要解释或标点。"
                 );
                 let content = if bot.vision {
                     let png = tokio::task::spawn_blocking(move || render(&lines))
@@ -110,7 +108,7 @@ impl Job {
                         "{prompt} 画布640x400，原点左上，x向右y向下。以下每行是一条折线，先是颜色，然后是[x,y]坐标序列。\n{paths}"
                     ))
                 };
-                let text = bot.complete(content, 80).await?;
+                let text = bot.complete(messages, content, 80).await?;
                 let word = text
                     .trim()
                     .trim_matches(['。', '！', '“', '”', '"', '「', '」'])
@@ -128,12 +126,22 @@ impl Job {
 }
 
 impl Bot {
-    pub async fn chat(&self, text: &str) -> Option<String> {
-        // Explicit host mentions include only the new message, never game state.
+    pub(super) async fn chat(&self, context: Context, text: Option<&str>) -> Option<String> {
+        let task = match text {
+            Some(text) => format!("请回应房主的问题：{text}"),
+            None => "主动接话。可以接最近的梗、聊战况、给画手加油，或回忆上几轮趣事。不要重复之前的话，不要每次都提问。".into(),
+        };
         let prompt = format!(
-            "你在社团的你画我猜房间里。请用一句轻松友好的中文回应房主，限 40 字。你看不到画布，不猜题、不提示答案。房主说：{text}"
+            "{}\n只发一句轻松自然的中文，限 40 字。不猜题，不描述未揭晓的题词或画面内容。{task}",
+            context.scene
         );
-        let reply = self.complete(json!(prompt), 128).await.ok()?;
+        let reply = tokio::time::timeout(
+            Duration::from_secs(8),
+            self.complete(context.messages, json!(prompt), 128),
+        )
+        .await
+        .ok()?
+        .ok()?;
         let plain: String = reply
             .trim()
             .chars()
@@ -143,12 +151,24 @@ impl Bot {
         (!plain.is_empty()).then_some(plain)
     }
 
-    async fn complete(&self, content: Value, tokens: u32) -> Result<String, &'static str> {
-        let mut response=self.client.post(self.endpoint.clone())
+    async fn complete(
+        &self,
+        mut messages: Vec<Value>,
+        content: Value,
+        tokens: u32,
+    ) -> Result<String, &'static str> {
+        messages.push(json!({"role":"user","content":content}));
+        let mut response = self
+            .client
+            .post(self.endpoint.clone())
             .timeout(Duration::from_secs(26))
-            .header(reqwest::header::AUTHORIZATION,self.authorization.clone())
-            .json(&json!({"model":self.model,"messages":[{"role":"user","content":content}],"max_tokens":tokens,"stream":false}))
-            .send().await.map_err(|_|FAILED)?;
+            .header(reqwest::header::AUTHORIZATION, self.authorization.clone())
+            .json(
+                &json!({"model":self.model,"messages":messages,"max_tokens":tokens,"stream":false}),
+            )
+            .send()
+            .await
+            .map_err(|_| FAILED)?;
         if !response.status().is_success() {
             return Err(FAILED);
         }
@@ -276,10 +296,13 @@ mod tests {
         async fn provider(headers: HeaderMap, Json(body): Json<Value>) -> Json<Value> {
             let model = body["model"].as_str().unwrap();
             assert_eq!(headers["authorization"], format!("Bearer key-{model}"));
-            let content = &body["messages"][0]["content"];
+            let messages = body["messages"].as_array().unwrap();
+            assert_eq!(messages[0]["role"], "system");
+            assert_eq!(messages[2]["content"], "上一轮我画过苹果");
+            let content = &messages.last().unwrap()["content"];
             let result = if model == "chat" {
                 assert!(content.as_str().unwrap().ends_with("一起玩吗？"));
-                assert_eq!(body["messages"].as_array().unwrap().len(), 1);
+                assert_eq!(messages.len(), 4);
                 "我准备好了！"
             } else if model == "artist" {
                 assert!(content.as_str().unwrap().contains("小猫"));
@@ -311,12 +334,18 @@ mod tests {
             .unwrap();
         });
         let bot = |model: &str| Arc::new(test_bot(model, &url));
+        let mut memory = super::super::memory::Memory::default();
+        memory.remember("之前画了什么".into(), "上一轮我画过苹果".into());
+        let context = || memory.context("画手", "测试".into(), vec![]);
         assert_eq!(
-            bot("chat").chat("一起玩吗？").await.as_deref(),
+            bot("chat")
+                .chat(context(), Some("一起玩吗？"))
+                .await
+                .as_deref(),
             Some("我准备好了！")
         );
         let Reply::Sketch(lines) = Job::Draw(bot("artist"), "小猫".into())
-            .execute()
+            .execute(context())
             .await
             .unwrap()
         else {
@@ -324,7 +353,7 @@ mod tests {
         };
         for model in ["vision", "text"] {
             let result = Job::Guess(bot(model), Theme::Animals, lines.clone())
-                .execute()
+                .execute(context())
                 .await
                 .unwrap();
             assert!(matches!(result,Reply::Guess(s) if s=="猫"));

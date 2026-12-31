@@ -35,7 +35,7 @@
 				position = Math.max(0, (data.frames[0]?.at_ms ?? 0) - 600);
 				playing = true;
 			}).catch(() => {
-				if (!abort.signal.aborted) error = '回放暂时不可用，可能已经开始下一局。';
+				if (!abort.signal.aborted) error = '回放暂时不可用，可能已经开始下一场。';
 			});
 		return () => abort.abort();
 	});
@@ -74,16 +74,16 @@
 	}
 </script>
 
-<dialog bind:this={dialog} onclose={close} class="m-auto max-h-[92dvh] w-[min(92vw,760px)] rounded-3xl bg-white p-4 text-slate-800 shadow-xl backdrop:bg-slate-900/50 sm:p-6" aria-label="本局回放">
+<dialog bind:this={dialog} onclose={close} class="m-auto max-h-[92dvh] w-[min(92vw,760px)] rounded-3xl bg-white p-4 text-slate-800 shadow-xl backdrop:bg-slate-900/50 sm:p-6" aria-label="全场回放">
 	<div class="mb-4 flex flex-wrap items-center gap-3">
-		<h2 class="text-lg font-extrabold">本局回放</h2>
+		<h2 class="text-lg font-extrabold">全场回放</h2>
 		<select aria-label="选择回放轮次" bind:value={round} class="amine-input rounded-lg px-2 py-1 text-sm">
 			{#each Array(room.round) as _, i}<option value={i+1}>第 {i+1} 轮</option>{/each}
 		</select>
 		<button class="ml-auto text-sm text-slate-600" onclick={() => dialog.close()}>关闭回放</button>
 	</div>
 	{#if replay}
-		<p class="mb-2 break-all text-sm font-semibold text-violet-700">{replay.drawer} · {replay.answer ? '画的是「' + replay.answer + '」' : '本轮跳过'}</p>
+		<p class="mb-2 break-all text-sm font-semibold text-violet-700">第 {replay.cycle} 局 · {replay.drawer} · {replay.answer ? '画的是「' + replay.answer + '」' : '本轮跳过'}</p>
 		<canvas bind:this={canvas} width="1280" height="800" class="block h-auto w-full rounded-xl border border-slate-200" aria-label="回放画布"></canvas>
 		<input aria-label="回放进度" type="range" min="0" max={duration} step="1" bind:value={position} oninput={() => playing = false} class="my-3 w-full accent-violet-600" />
 		<div class="flex flex-wrap items-center gap-3 text-sm">

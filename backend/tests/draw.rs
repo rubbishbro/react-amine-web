@@ -115,3 +115,51 @@ async fn multiplayer_private_rounds(pool: PgPool) {
             .is_null()
     );
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn custom_rules_and_twelve_seats(pool: PgPool) {
+    let state = AppState::new(AppConfig::from_env(), Some(pool.clone()), None);
+    let app = build_app(state.clone());
+    let host = token(&state, user(&pool, "leader", "unused").await).await;
+    let rules =
+        json!({"cycles":2,"choose_seconds":7,"draw_seconds":45,"reveal_seconds":3,"banter":"off"});
+    let lobby = json!({"theme":"mixed","bots":[],"rules":rules});
+    for (field, value) in [
+        ("cycles", 0),
+        ("cycles", 11),
+        ("choose_seconds", 91),
+        ("draw_seconds", 14),
+        ("reveal_seconds", 1),
+    ] {
+        let mut bad = lobby.clone();
+        bad["rules"][field] = json!(value);
+        api(&app, "POST", "draw/rooms", &host, bad, 400).await;
+    }
+    let room = api(&app, "POST", "draw/rooms", &host, lobby, 200).await;
+    assert_eq!(room["rules"], rules);
+    let path = format!("draw/rooms/{}", room["code"].as_str().unwrap());
+    for i in 2..=13 {
+        let guest = token(&state, user(&pool, &format!("seat{i}"), "unused").await).await;
+        api(
+            &app,
+            "POST",
+            &format!("{path}/join"),
+            &guest,
+            Value::Null,
+            if i == 13 { 409 } else { 200 },
+        )
+        .await;
+    }
+    let start = api(
+        &app,
+        "POST",
+        &path,
+        &host,
+        json!({"type":"start","turn":0}),
+        200,
+    )
+    .await;
+    assert_eq!(start["total"], 24);
+    assert_eq!(start["cycle"], 1);
+    assert_eq!(start["players"].as_array().unwrap().len(), 12);
+}

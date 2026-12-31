@@ -1193,6 +1193,8 @@ export interface components {
             id: number;
             title: string;
         };
+        /** @enum {string} */
+        Banter: "off" | "relaxed" | "lively";
         BoardEdit: {
             stroke: components["schemas"]["DrawStroke"];
             /** @enum {string} */
@@ -1375,6 +1377,7 @@ export interface components {
         };
         DrawCreate: {
             bots: components["schemas"]["DrawBot"][];
+            rules?: components["schemas"]["DrawRules"];
             theme: components["schemas"]["Theme"];
         };
         DrawEvent: {
@@ -1404,11 +1407,24 @@ export interface components {
         };
         DrawReplay: {
             answer?: string | null;
+            /** Format: int32 */
+            cycle: number;
             drawer: string;
             /** Format: int32 */
             duration_ms: number;
             events: components["schemas"]["DrawEvent"][];
             frames: components["schemas"]["DrawFrame"][];
+        };
+        DrawRules: {
+            banter: components["schemas"]["Banter"];
+            /** Format: int32 */
+            choose_seconds: number;
+            /** Format: int32 */
+            cycles: number;
+            /** Format: int32 */
+            draw_seconds: number;
+            /** Format: int32 */
+            reveal_seconds: number;
         };
         DrawStroke: {
             /** Format: int32 */
@@ -1424,6 +1440,8 @@ export interface components {
             choices: string[];
             code: string;
             /** Format: int32 */
+            cycle: number;
+            /** Format: int32 */
             drawer: number;
             events: components["schemas"]["DrawEvent"][];
             /** Format: int32 */
@@ -1437,6 +1455,7 @@ export interface components {
             /** Format: int32 */
             revision: number;
             round: number;
+            rules: components["schemas"]["DrawRules"];
             strokes: components["schemas"]["DrawStroke"][];
             theme: components["schemas"]["Theme"];
             total: number;
@@ -1718,7 +1737,7 @@ export interface components {
             title?: string | null;
         };
         /** @enum {string} */
-        Theme: "school" | "animals";
+        Theme: "mixed" | "school" | "animals" | "food" | "items" | "actions" | "jobs" | "idioms";
         UnreadCountResponse: {
             /** Format: int64 */
             unread_count: number;

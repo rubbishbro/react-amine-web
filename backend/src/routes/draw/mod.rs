@@ -1,7 +1,10 @@
 //! Private, single-process matches. Credentials are never part of a room response.
 mod ai;
 mod game;
+mod memory;
+mod rules;
 mod timeline;
+mod words;
 
 use axum::{
     Json,
@@ -18,11 +21,12 @@ use crate::{
     error::AppError,
     state::AppState,
 };
-use game::{DrawAction, DrawView, Room, Theme};
+use game::{DrawAction, DrawView, Room};
 use timeline::DrawReplay;
+use words::Theme;
 
 pub(crate) type Rooms = Arc<Mutex<HashMap<String, Room>>>;
-const SEATS: usize = 6;
+const SEATS: usize = 12;
 const ROOM_LIMIT: usize = 128;
 const IDLE: Duration = Duration::from_secs(15 * 60);
 
@@ -31,6 +35,8 @@ const IDLE: Duration = Duration::from_secs(15 * 60);
 pub struct DrawCreate {
     theme: Theme,
     bots: Vec<ai::DrawBot>,
+    #[serde(default)]
+    rules: rules::DrawRules,
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -88,8 +94,12 @@ pub async fn create(
     AuthUser(user): AuthUser,
     Json(input): Json<DrawCreate>,
 ) -> Result<Json<DrawView>, AppError> {
+    input.rules.validate()?;
     if input.bots.len() >= SEATS {
-        return Err(AppError::BadRequest("每个房间最多 5 位 AI".into()));
+        return Err(AppError::BadRequest(format!(
+            "每个房间最多 {} 位 AI",
+            SEATS - 1
+        )));
     }
     {
         let rooms = state.draw.lock().await;
@@ -111,7 +121,14 @@ pub async fn create(
         return Err(AppError::ServiceUnavailable("房间已满，请稍后再试".into()));
     }
     let code = new_code(&rooms);
-    let mut room = Room::new(code.clone(), user.id, user.username, input.theme, bots);
+    let mut room = Room::new(
+        code.clone(),
+        user.id,
+        user.username,
+        input.theme,
+        bots,
+        input.rules,
+    );
     let result = room.snapshot(user.id);
     let id = room.id;
     rooms.insert(code.clone(), room);
@@ -180,15 +197,7 @@ pub async fn act(
     }
     if let DrawAction::Chat { turn, text, ask } = action {
         if let (Some(bot), Some(target)) = (room.message(user.id, turn, &text, ask)?, ask) {
-            let id = room.id;
-            let registry = state.draw.clone();
-            tokio::spawn(async move {
-                let reply = bot.chat(&text).await;
-                let mut all = registry.lock().await;
-                if let Some(room) = all.get_mut(&code).filter(|r| r.id == id && r.turn == turn) {
-                    room.receive_chat(target, reply);
-                }
-            });
+            spawn_chat(state.draw.clone(), code, room, target, bot, Some(text));
         }
     } else {
         room.apply(user.id, action)?;
@@ -211,7 +220,26 @@ pub async fn replay(
         .get(&code)
         .and_then(|r| r.replay(user.id, round))
         .map(Json)
-        .ok_or_else(|| AppError::NotFound("本轮回放不可用，请在整局结束后查看".into()))
+        .ok_or_else(|| AppError::NotFound("本轮回放不可用，请在全场结束后查看".into()))
+}
+
+fn spawn_chat(
+    registry: Rooms,
+    code: String,
+    room: &Room,
+    target: i32,
+    bot: Arc<ai::Bot>,
+    text: Option<String>,
+) {
+    let (id, turn) = (room.id, room.turn);
+    let context = room.context(target);
+    tokio::spawn(async move {
+        let reply = bot.chat(context, text.as_deref()).await;
+        let mut all = registry.lock().await;
+        if let Some(room) = all.get_mut(&code).filter(|r| r.id == id && r.turn == turn) {
+            room.receive_chat(target, reply);
+        }
+    });
 }
 
 // Only state transitions run under the lock. Timers do not depend on a browser
@@ -230,12 +258,15 @@ async fn run(weak: std::sync::Weak<Mutex<HashMap<String, Room>>>, code: String, 
         }
         let jobs = room.tick();
         let turn = room.turn;
-        drop(all);
+        if let Some((target, bot)) = room.auto_chat() {
+            spawn_chat(rooms.clone(), code.clone(), room, target, bot, None);
+        }
         for (player, job) in jobs {
+            let context = room.context(player);
             let code = code.clone();
             let rooms = rooms.clone();
             tokio::spawn(async move {
-                let answer = job.execute().await;
+                let answer = job.execute(context).await;
                 let mut all = rooms.lock().await;
                 if let Some(room) = all.get_mut(&code).filter(|r| r.id == id && r.turn == turn) {
                     room.respond(player, answer);

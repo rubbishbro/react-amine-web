@@ -100,6 +100,31 @@ impl Chat {
         });
     }
 
+    pub fn sequence(&self) -> u32 {
+        self.sequence
+    }
+
+    // Include only public conversation since this match started. No usernames,
+    // join notices, private guesses or direct prompts to other providers.
+    pub fn recent(&self, after: u32, me: i32) -> Vec<&str> {
+        let mut lines = self
+            .lines
+            .iter()
+            .rev()
+            .filter(|line| {
+                line.id > after
+                    && !line.private
+                    && !line.notice
+                    && line.player_id != me
+                    && !line.text.starts_with('@')
+            })
+            .take(5)
+            .map(|line| line.text.as_str())
+            .collect::<Vec<_>>();
+        lines.reverse();
+        lines
+    }
+
     pub fn visible(&self, viewer: i32) -> Vec<DrawChat> {
         let Some(&(after, _)) = self.members.get(&viewer) else {
             return vec![];
@@ -130,6 +155,7 @@ pub struct DrawFrame {
 
 #[derive(Clone, Serialize, ToSchema)]
 pub struct DrawReplay {
+    cycle: u8,
     drawer: String,
     answer: Option<String>,
     frames: Vec<DrawFrame>,
@@ -138,8 +164,9 @@ pub struct DrawReplay {
 }
 
 impl DrawReplay {
-    pub fn new(drawer: String) -> Self {
+    pub fn new(drawer: String, cycle: u8) -> Self {
         Self {
+            cycle,
             drawer,
             answer: None,
             frames: vec![],

@@ -3,7 +3,7 @@
 	import RoomChat from './RoomChat.svelte';
 	import Replay from './Replay.svelte';
 	import PhoneInvite from './PhoneInvite.svelte';
-	import { themes, type Room, type Play } from './game';
+	import { themes, seats, type Room, type Play } from './game';
 
 	let { room, uid, seconds, play, busy, phone }: {
 		room: Room; uid: number; seconds: number; play: Play; busy: boolean; phone: string;
@@ -63,7 +63,7 @@
 	</div>
 	{#if confirming}
 		<div class="flex items-center gap-3 text-sm">
-			<span>{host ? '将结束所有人的对局' : '本局将无法再加入'}</span>
+			<span>{host ? '将结束所有人的对局' : '本场将无法再加入'}</span>
 			<button class="link" onclick={() => confirming = false}>取消</button>
 			<button class="link text-rose-600" disabled={busy} onclick={() => play({type:'leave'})}>确认{host ? '解散' : '退出'}</button>
 		</div>
@@ -83,7 +83,7 @@
 		{#if lobby}
 			<div class="paper grid min-h-72 place-items-center rounded-2xl px-4 py-10 text-center sm:min-h-96">
 				<div>
-					<p class="text-sm font-bold text-violet-600">{room.players.length} / 6 位玩家已入座</p>
+					<p class="text-sm font-bold text-violet-600">{room.players.length} / {seats} 位玩家已入座</p>
 					<h2 class="mt-3 text-2xl font-black">{room.players.length < 2 ? '等一位画友加入' : host ? '准备好了吗？' : '等待房主开始'}</h2>
 					<p class="mb-6 mt-2 text-sm text-slate-500">分享房间号 <strong class="select-all font-mono text-base">{room.code}</strong>，开局后停止加入。</p>
 					{#if host}
@@ -93,12 +93,12 @@
 					{/if}
 				</div>
 			</div>
-			<p class="mt-3 text-center text-xs leading-5 text-slate-500">每人画一轮，每轮 60 秒。房主离开页面 15 分钟后房间自动解散。</p>
+			<p class="mt-3 text-center text-xs leading-5 text-slate-500">共 {room.rules.cycles} 局，每局每人画一次。选词 {room.rules.choose_seconds} 秒，作画 {room.rules.draw_seconds} 秒，揭晓 {room.rules.reveal_seconds} 秒。房主离开页面 15 分钟后房间自动解散。</p>
 		{:else}
 			<div class="mb-3 flex flex-wrap items-center justify-between gap-2">
 				<h2 class="flex flex-wrap items-center gap-2 font-bold">
-					<span class="text-sm text-violet-600">第 {room.round} / {room.total} 轮</span>
-					{#if finished}本局结束
+					<span class="text-sm text-violet-600">第 {room.cycle} / {room.rules.cycles} 局 · 第 {room.round} / {room.total} 轮</span>
+					{#if finished}全场结束
 					{:else if room.phase === 'break'}本轮结束
 					{:else if painting}{choosing ? '轮到你选词' : '请画「' + room.answer + '」'}
 					{:else}{drawer?.name} {choosing ? '正在选词' : '正在画画'}{/if}
@@ -116,16 +116,16 @@
 				<div class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-violet-50 p-3 text-sm font-bold text-violet-800">
 					<div>
 						{#if finished}
-							<p class="mb-1 text-base">{ranked[0].score ? '优胜 · ' + ranked.filter((p) => p.score === ranked[0].score).map((p) => p.name).join('、') : '本局无人得分'}</p>
+							<p class="mb-1 text-base">{ranked[0].score ? '优胜 · ' + ranked.filter((p) => p.score === ranked[0].score).map((p) => p.name).join('、') : '全场无人得分'}</p>
 						{/if}
 						{room.answer ? '答案是「' + room.answer + '」' : '本轮已跳过'}
 					</div>
 					<div class="flex flex-wrap gap-2">
 						{#if room.can_replay}
-							<button class="rounded-lg border border-violet-200 bg-white px-4 py-2" onclick={() => replaying = true}>本局回放</button>
+							<button class="rounded-lg border border-violet-200 bg-white px-4 py-2" onclick={() => replaying = true}>全场回放</button>
 						{/if}
 						{#if finished && host}
-							<button class="amine-btn-primary rounded-lg px-5 py-2" disabled={busy || room.players.length < 2} onclick={() => play({type:'start',turn:room.turn})}>再来一局</button>
+							<button class="amine-btn-primary rounded-lg px-5 py-2" disabled={busy || room.players.length < 2} onclick={() => play({type:'start',turn:room.turn})}>再来一场</button>
 						{/if}
 					</div>
 				</div>
@@ -163,8 +163,8 @@
 	</section>
 	<aside class="flex min-w-0 flex-col gap-4">
 		<div class="lg:order-1"><RoomChat {room} {uid} {play} /></div>
-		<section class="amine-surface p-4 sm:p-5">
-			<h2 class="mb-3 font-bold">{lobby ? '房间成员' : '积分榜'}</h2>
+		<section class="amine-surface max-h-80 overflow-y-auto px-4 pb-4 sm:px-5">
+			<h2 class="sticky top-0 z-10 bg-white py-3 font-bold">{lobby ? '房间成员' : '积分榜'}</h2>
 			{#each (lobby ? room.players : ranked) as player (player.id)}
 				<div class="flex items-center gap-2 border-t border-slate-100 py-2.5 text-sm">
 					<span class="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-violet-100 text-xs font-black text-violet-700">{player.bot ? 'AI' : player.name.slice(0,1)}</span>
@@ -191,7 +191,7 @@
 			</section>
 		{/if}
 		{#if room.players.some((p) => p.bot)}
-			<p class="order-last px-2 text-xs leading-5 text-slate-500">本房间有 AI 参与，画布会发给房主指定的服务商。请勿绘制个人隐私。</p>
+			<p class="order-last px-2 text-xs leading-5 text-slate-500">本房间有 AI 参与，画布会发给房主指定的服务商。请勿透露个人隐私。</p>
 		{/if}
 	</aside>
 </div>
