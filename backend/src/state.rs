@@ -19,7 +19,6 @@ pub struct AppState {
     pub mascot_client: reqwest::Client,
     pub feed_cache: Cache<String, Arc<PostPage>>,
     pub(crate) anime: Arc<AnimeCache>,
-    pub(crate) draw: crate::routes::draw::Rooms,
 }
 
 impl AppState {
@@ -58,7 +57,6 @@ impl AppState {
                 .time_to_live(Duration::from_secs(15))
                 .build(),
             anime: Arc::new(AnimeCache::default()),
-            draw: Default::default(),
         }
     }
 }
